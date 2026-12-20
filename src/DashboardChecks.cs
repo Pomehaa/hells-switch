@@ -1,0 +1,603 @@
+#if DASHBOARD_CHECKS
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Orbit {
+    sealed partial class Shell {
+        internal int TestWidth=1920;
+        internal bool TestForeground=true;
+        internal Window TestPanel {get{return overlay;}}
+        internal bool TestBusy {get{return busy;}}
+        internal void InitPanelTest(){
+            O.AutoPoll=false;O.AutoHeight=false;O.Notify=false;O.OffsetY=240;ready=true;
+            panelTarget=delegate(out Windows.Rect rect,out double dpi){
+                rect=new Windows.Rect{L=-16000,T=-16000,R=-16000+TestWidth,B=-15000};
+                dpi=1;return TestForeground;
+            };
+            Draw();Track();
+        }
+        internal void TestPanelTick(){Tick();}
+        internal bool TestTrayReady {get{return ready && tray!=null && tray.Visible && clock.IsEnabled;}}
+        internal bool TestNativeVisible {get{return host!=IntPtr.Zero && Windows.IsWindowVisible(host);}}
+        internal bool TestMainContent {get{return IsVisible && TestNativeVisible && view!=null && view.IsVisible &&
+            view.ActualWidth>0 && view.ActualHeight>0 && Content!=null;}}
+        internal void TestNativeRestore(){
+            // Recreate a shell-originated reveal of this test window without asking WPF to show it.
+            if(host==IntPtr.Zero || IsVisible)throw new InvalidOperationException();
+            Windows.SetWindowPos(host,IntPtr.Zero,0,0,0,0,0x0057);
+        }
+        internal void QuitTestWindow(){exit=true;Close();}
+        internal void TestReceipt(){LoginReceived(pending.Token);}
+        internal void TestCancel(){pending.Cancel();}
+        internal void TestLogin(ManualResetEventSlim gate,bool fail){
+            Work("fixture",ct=>{
+                if(!gate.Wait(TimeSpan.FromSeconds(8),ct))throw new TimeoutException();
+                if(fail)throw new Notice("fixture failed");
+                return "fixture complete";
+            },adding:true);
+        }
+        internal bool TestNativeBounds(){
+            Windows.Rect actual;
+            return Windows.GetWindowRect(oh,out actual) && actual.T==-15998 && actual.B==-15966 &&
+                actual.L>=-16000+128 && actual.R<=-16000+TestWidth-150;
+        }
+        internal void TestConflict(bool flag){other=flag;Draw();}
+        internal ContextMenu TestMenu(Button anchor){return MakeSortMenu(anchor);}
+        internal double Overflow { get{return view.ScrollableHeight;} }
+        internal void TestAppearance(){Go(1);}
+        internal void TestProfiles(){Go(0);}
+        internal void TestBannerTheme(int index,string accent){
+            ApplyPalette(new SavedPalette{Index=index,Accent=accent});
+            Draw();
+        }
+        internal void TestPin(Profile p){TogglePin(p);}
+        internal void TestSort(ProfileOrder order){ChangeOrder(order);}
+        internal bool TestMeter(Profile p,bool shortWindow){
+            var meter=(StackPanel)Meter(p,shortWindow);
+            var line=(Grid)meter.Children[0];
+            var above=((TextBlock)line.Children[1]).Text;
+            var when=ProfileDisplay.ResetAt(shortWindow?p.FiveAt:p.WeekAt,J.Now);
+            return meter.Children.Count==2 && meter.Children[1] is TickMeter &&
+                above!="" && above!=when && ((string)meter.ToolTip).Contains(when);
+        }
+        internal void BeginTestRead(){
+            busy=polling=true;
+            pending=new System.Threading.CancellationTokenSource();
+        }
+        internal bool EndTestRead(bool delayed){
+            bool canceled=pending.IsCancellationRequested;
+            busy=polling=false;
+            pending.Dispose();pending=null;
+            if(delayed)actionDeadline=DateTime.UtcNow.AddSeconds(-1);
+            ResumeInput();
+            return canceled && afterRead==null;
+        }
+    }
+    static partial class DashboardChecks {
+        static int passed;
+        static void Check(bool success,string detail){
+            if(!success)throw new Exception("FAIL "+detail);
+            passed++;Console.WriteLine("OK "+detail);
+        }
+        static List<Button> Buttons(DependencyObject root){
+            var result=new List<Button>();
+            var b=root as Button;
+            if(b!=null)result.Add(b);
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                result.AddRange(Buttons(VisualTreeHelper.GetChild(root,i)));
+            return result;
+        }
+        static void Flush(Shell shell){
+            shell.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+            shell.UpdateLayout();
+        }
+        static Button[] Find(Shell shell,string name){
+            Flush(shell);
+            return Buttons((DependencyObject)shell.Content).Where(x=>AutomationProperties.GetName(x)==name).ToArray();
+        }
+        static void Click(Button b){b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
+        static string Order(State s){return String.Join("",ProfileDisplay.Ordered(s).Select(x=>x.Id));}
+        static Profile Sample(string id,string name,int a,int b){
+            return new Profile{Id=id,Name=name,Five=a,Week=b,Checked=J.Now,FiveAt=J.Now+3600,WeekAt=J.Now+90000};
+        }
+        static bool ContainsText(DependencyObject root,string value){
+            var label=root as TextBlock;
+            if(label!=null && label.Text==value)return true;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                if(ContainsText(VisualTreeHelper.GetChild(root,i),value))return true;
+            return false;
+        }
+        static void FinishLogin(Shell shell,ManualResetEventSlim gate){
+            gate.Set();
+            var until=DateTime.UtcNow.AddSeconds(3);
+            while(shell.TestBusy && DateTime.UtcNow<until){Flush(shell);Thread.Sleep(5);}
+            Flush(shell);
+            Check(!shell.TestBusy,"sign-in panel returned from worker");
+        }
+        static void OverlayChecks(string dir){
+            foreach(double dpi in new[]{1.0,1.25,1.5,1.75,2.0,2.25,2.5,3.0}){
+                bool fits=true;
+                foreach(int origin in new[]{-2450,0,240}){
+                    var target=new Windows.Rect{L=origin,T=origin,R=origin+(int)(920*dpi),B=origin+840};
+                    var slot=Shell.PanelSlot(target,dpi);
+                    foreach(int position in new[]{0,1,2})foreach(int offset in new[]{Int32.MinValue,0,Int32.MaxValue}){
+                        var p=Shell.AlignPanel(slot,(int)(460*dpi),(int)(32*dpi),position,offset);
+                        fits&=p.T==origin+(int)(2*dpi) && p.B<=origin+34*dpi && p.L>=origin+128*dpi && p.R<=target.R-150*dpi;
+                    }
+                }
+                Check(fits,"title bar bounds, three positions and extreme offsets at DPI "+dpi);
+            }
+            var original=SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            Lang.Russian=true;
+            var db=new Store(dir,dir);
+            Start.Mock(db);
+            for(int i=4;i<=9;i++)db.S.Profiles.Add(Sample("p"+i,"Long testing profile number "+i,80,40));
+            var w=new Shell(db){ShowInTaskbar=false,ShowActivated=false};
+            var o=db.S.Options;
+            try{
+                w.InitPanelTest();Flush(w);
+                var panel=w.TestPanel;
+                Check(panel.IsVisible && !panel.ShowActivated && Buttons(panel).Count==11,"nine profiles and two utility controls");
+                foreach(int scale in new[]{75,100,145}){
+                    o.Scale=scale;w.Draw();Flush(w);
+                    Check(panel.ActualHeight==32 && panel.ActualWidth<=w.TestWidth-278,"fixed title bar height at panel scale "+scale);
+                    w.TestWidth=560;w.TestPanelTick();Flush(w);
+                    Check(panel.ActualHeight<=32 && panel.ActualWidth<=282 && Buttons(panel).Count==3,"compact title bar at panel scale "+scale);
+                    w.TestWidth=1920;w.TestPanelTick();Flush(w);
+                }
+                o.Scale=100;w.Draw();Flush(w);
+                if(VisualTreeHelper.GetDpi(panel).DpiScaleY==1)
+                    Check(w.TestNativeBounds(),"native window stays 2 px inside the title bar despite old Y offset");
+                foreach(string outcome in new[]{"success","error","cancel"}){
+                    Lang.Russian=outcome!="error";
+                    int count=db.S.Profiles.Count;
+                    using(var gate=new ManualResetEventSlim()){
+                        w.TestLogin(gate,outcome=="error");Flush(w);
+                        Check(panel==w.TestPanel && panel.IsVisible && ContainsText(panel,Lang.T("Вход в браузере…")) &&
+                            Buttons(panel).Count==count+1 && Buttons(panel).First().IsEnabled && Buttons(panel).Skip(1).All(x=>!x.IsEnabled),
+                            "login overlay stays visible with only the logo enabled");
+                        w.TestForeground=false;w.TestPanelTick();
+                        Check(!panel.IsVisible,"login overlay hidden over browser");
+                        w.TestForeground=true;w.TestWidth=620;w.TestPanelTick();Flush(w);
+                        Check(panel.IsVisible && panel.ActualHeight<=32 && panel.ActualWidth<=342 && Buttons(panel).Count==2 &&
+                            !Buttons(panel).Last().IsEnabled,"compact login overlay on foreground return");
+                        if(outcome=="success"){
+                            db.S.Profiles.Add(Sample("added","Another profile",90,85));w.TestReceipt();
+                        }
+                        w.TestWidth=1920;w.TestPanelTick();Flush(w);
+                        Check(Buttons(panel).Count==count+1 && ContainsText(panel,Lang.T(outcome=="success"?"Проверка лимитов…":"Вход в браузере…")),
+                            "login panel uses original list until the worker finishes");
+                        if(outcome=="cancel")w.TestCancel();
+                        FinishLogin(w,gate);
+                        Check(panel==w.TestPanel && panel.IsVisible && panel.ActualHeight==32 && Buttons(panel).Count==db.S.Profiles.Count+2 &&
+                            Buttons(panel).All(x=>x.IsEnabled) && db.S.Active=="1","unlocked panel after "+outcome);
+                    }
+                }
+                o.Overlay=false;w.Draw();
+                using(var gate=new ManualResetEventSlim()){
+                    w.TestLogin(gate,false);w.TestPanelTick();
+                    Check(!panel.IsVisible,"login panel respects disabled preference");
+                    FinishLogin(w,gate);
+                }
+                db.S.Profiles.Clear();db.S.Active="";o.Overlay=true;w.Draw();
+                using(var gate=new ManualResetEventSlim()){
+                    w.TestLogin(gate,false);w.TestPanelTick();Flush(w);
+                    Check(panel.IsVisible && Buttons(panel).Count==1 && ContainsText(panel,Lang.T("Вход в браузере…")),"first sign-in panel contains logo and status");
+                    w.TestCancel();FinishLogin(w,gate);
+                    Check(!panel.IsVisible,"first sign-in panel disappears after cancellation");
+                }
+            }finally{
+                Lang.Russian=true;w.Close();SynchronizationContext.SetSynchronizationContext(original);
+                if(File.Exists(db.Db))File.Delete(db.Db);
+            }
+        }
+        static void IndicatorChecks(){
+            var p=Sample("indicator","Indicator",100,70);
+            Check(ProfileDisplay.OverlayRemaining(p)==100 && ProfileDisplay.OverlayWindow(p)==Lang.T("5 часов"),
+                "5-hour value controls the overlay even when weekly value is lower");
+            p.Week=100;
+            Check(ProfileDisplay.OverlayRemaining(p)==100 && ProfileDisplay.OverlayWindow(p)==Lang.T("5 часов"),
+                "5-hour value controls the overlay when both windows are equal");
+            p.Five=42;p.Week=-1;
+            Check(ProfileDisplay.OverlayRemaining(p)==42 && ProfileDisplay.OverlayWindow(p)==Lang.T("5 часов"),
+                "5-hour value remains visible when weekly data is missing");
+            p.Five=-1;p.Week=88;
+            Check(ProfileDisplay.OverlayRemaining(p)==88 && ProfileDisplay.OverlayWindow(p)==Lang.T("7 дней"),
+                "weekly value is used when it is the only known window");
+        }
+        static void UsageChecks(){
+            long now=J.Now;
+            var settings=new Settings();
+            Check(settings.AutoPoll && settings.Poll==5 && !settings.AutoCredit,"five-minute background checks by default, resets off");
+            Check(!settings.AutoSwitchOnZero && !settings.AutoResumeAfterSwitch && settings.Continuation==0,"manual operation by default");
+            Check(!J.Json().Deserialize<Settings>("{\"AutoPoll\":false}").AutoPoll,"explicit manual mode survives an upgrade");
+            var queue=new UsageUpdates();
+            var s=new State();
+            var a=Sample("1","One",75,40);var b=Sample("2","Two",80,90);
+            s.Profiles.AddRange(new[]{a,b});s.Active="2";
+            a.Checked=b.Checked=now;
+            Check(queue.Next(s,now+299,false)==null && queue.Next(s,now+300,false)==b,"polling respects the interval and checks the active profile first");
+            Check(queue.Next(s,now+300,true)==null,"no polling while another switcher is running");
+            s.Options.AutoPoll=false;
+            Check(queue.Next(s,now+400,false)==null,"manual preference stops scheduled checks");
+            s.Options.AutoPoll=true;
+            queue.Completed(b,now+300,false);
+            Check(queue.Next(s,now+301,false)==a,"one failed read does not block the rest");
+            queue.Completed(a,now+301,false);
+            Check(queue.Next(s,now+359,false)==null && queue.Next(s,now+360,false)==b,"retry after a one-minute delay");
+            queue.Completed(b,now+360,false);
+            Check(queue.Next(s,now+421,false)==a,"repeat failures back off");
+            queue.Pause(now+430,5);
+            Check(queue.Next(s,now+500,false)==null,"cancel pauses automatic retries");
+            queue.Resume();
+            b.Error="Нужен повторный вход";
+            Check(queue.Next(s,now+600,false)==a && ProfileDisplay.Status(b)=="Нужен повторный вход","sign-in requirement remains visible without repeated attempts");
+            b.Error="";b.FiveAt=now+15;
+            Check(UsageUpdates.DueAt(b,5,now)==now+20,"recheck just after reset");
+            Check(queue.Next(s,now+86400,false)==b,"wake from sleep catches up without switching profiles");
+            a.Five=0;
+            Check(s.Best()!=a && s.Active=="2","a depleted alternative cannot change the active profile");
+            a.Five=75;
+            a.Checked=now-2000;
+            Check(!a.Fresh() && ProfileDisplay.Status(a)=="" && ProfileDisplay.ShortUsage(a)=="~40%" &&
+                ProfileDisplay.ReadingText(a,true)=="~75%","old values are labeled and no longer replace the expiry line");
+            a.Error="Время ожидания истекло";
+            Check(a.Reading(true).Remaining==75 && a.Reading(false).Remaining==40 && s.Best()==null,
+                "offline display keeps both limits separate from recommendations");
+            a.Quota(J.Read("{\"rateLimits\":{\"primary\":{\"windowDurationMins\":300,\"usedPercent\":90}}}"));
+            Check(a.Five==10 && a.Week<0 && a.Reading(false).Remaining==40 && a.Reading(false).Observed==now-2000 &&
+                a.Score()==10 && a.Error=="","a partial response only replaces the window it contains");
+            a.Quota(J.Read("{\"rateLimits\":{\"planType\":\"demo\"}}"));
+            var saved=J.Json().Deserialize<Profile>(J.Json().Serialize(a));
+            Check(saved.Reading(true).Remaining==10 && saved.Reading(false).Remaining==40 && !saved.Fresh(),
+                "empty response and restart keep the last known limits");
+            saved.Quota(J.Read("{\"rateLimits\":{\"primary\":{\"windowDurationMins\":300,\"usedPercent\":100},\"secondary\":{\"windowDurationMins\":10080,\"usedPercent\":0}}}"));
+            Check(saved.Reading(true).Remaining==0 && saved.Reading(false).Remaining==100 && saved.LastFive==null && saved.LastWeek==null,
+                "zero is genuine data and replaces old measurements");
+            Check(s.Active=="2" && s.Profiles.Count==2 && s.Profiles[0].Name=="One","polling never changes selection or removes profiles");
+            string method="account/rateLimits/read";
+            var auth=Rpc.Failure(method,J.Read("{\"message\":\"401 Unauthorized private-user-info\"}"));
+            Check(ProfileDisplay.RefreshError(auth)==Health.Challenge && !auth.Message.Contains("private-user-info"),"first HTTP 401 is retryable without diagnostic leakage");
+            var token=Rpc.Failure(method,J.Read("{\"message\":\"unauthorized: refresh token expired\"}"));
+            Check(ProfileDisplay.RefreshError(token)==Health.Expired,"expired token is visible as sign-in required");
+            var revoked=Rpc.Failure(method,J.Read("{\"code\":\"refresh_token_revoked\"}"));
+            Check(ProfileDisplay.RefreshError(revoked)==Health.Revoked,"explicit token revocation is terminal");
+            var limits=Rpc.Failure("account/rateLimits/read",J.Read("{\"code\":-32603}"));
+            Check(ProfileDisplay.RefreshError(limits)=="Лимиты временно недоступны" && ProfileDisplay.LimitsUnavailable(limits),
+                "rate limit service errors remain distinct from sign-in failures");
+            var deny=Rpc.Failure(method,J.Read("{\"data\":{\"statusCode\":403}}"));
+            Check(ProfileDisplay.RefreshError(deny)=="Codex отклонил запрос (403)","access rejection is distinct from expired sign-in");
+            var throttle=Rpc.Failure(method,J.Read("{\"message\":\"429 Too Many Requests\"}"));
+            a.Error=ProfileDisplay.RefreshError(throttle);
+            b.Error="Нужен повторный вход";
+            queue.Completed(a,now,false);
+            Check(a.Error=="Слишком частые запросы (429)" && queue.Next(s,now+899,false)==null && queue.Next(s,now+900,false)==a,"slow retries on throttling");
+            var unknown=Rpc.Failure(method,J.Read("{\"message\":\"private-user-info\"}"));
+            Check(ProfileDisplay.RefreshError(unknown)=="Лимиты временно недоступны" && ProfileDisplay.LimitsUnavailable(unknown) && !unknown.Message.Contains("private-user-info"),"unknown limit failure is retryable without exposing its contents");
+            var account=Rpc.Failure("account/read",J.Read("{\"message\":\"private-user-info\"}"));
+            Check(ProfileDisplay.RefreshError(account)==Health.Unverified && !account.Message.Contains("private-user-info"),"unknown account failure is retryable");
+        }
+        static void Model(){
+            UsageChecks();
+            var defaults=J.Json().Deserialize<Settings>("{\"Theme\":2}");
+            Check(defaults.AutoHeight && defaults.Order==ProfileOrder.Manual,"1.4 settings upgrade");
+            var s=new State();
+            var a=Sample("1","Zulu",95,15);var b=Sample("2","Beta",75,70);var c=Sample("3","Alpha",40,50);
+            s.Profiles.AddRange(new[]{a,b,c});s.Active="1";
+            Check(s.Best()==b && ProfileDisplay.Suggest(s).Reason.Contains("70%"),"compare smaller remaining window, explain the choice");
+            b.Pinned=true;c.FiveAt=J.Now+50;a.WeekAt=J.Now+25;
+            Check(Order(s)=="213","pins first in manual order");
+            s.Options.Order=ProfileOrder.Name;
+            Check(Order(s)=="231","alphabetical inside pin groups");
+            b.Pinned=false;
+            Check(Order(s)=="321","alphabetical unpin");
+            s.Options.Order=ProfileOrder.Reset;
+            Check(Order(s)=="132","earliest future reset across both windows");
+            s.Options.Order=ProfileOrder.Remaining;
+            Check(Order(s)=="231" && s.Profiles[0]==a && s.Profiles[1]==b && s.Profiles[2]==c,"sorting leaves shortcut indexes intact");
+            b.Error="Нет свежих данных";
+            Check(s.Best()==c && Order(s)=="312","refresh failure excluded");
+            b.Error="";b.Checked=J.Now-1900;
+            Check(s.Best()==c,"ignore stale measurements");
+            a.Blocked=true;
+            Check(s.Best()==c && ProfileDisplay.Status(a).Contains("Codex"),"older cached restriction without a reason");
+            a.Blocked=false;a.Five=50;a.Week=40;
+            Check(s.Best()==null && ProfileDisplay.Suggest(s).Title.Contains("Равные"),"no arbitrary winner on exact tie");
+            a.Five=51;Check(s.Best()==a,"second window resolves a tie");
+            c.Five=-1;Check(s.Best()==null,"incomparable windows cannot win");
+            c.Five=90;c.Week=0;a.Five=0;
+            Check(s.Best()==null,"no suggestion if both profiles exhausted");
+            Check(ProfileDisplay.Status(c).Contains("7 дней") && ProfileDisplay.Status(a).Contains("5 часов"),"explain exhausted window");
+            a.Quota(J.Read("{\"rateLimits\":{\"spendControlReached\":true}}"));
+            Check(a.Blocked && ProfileDisplay.Status(a).Contains("расходов"),"spending cap status");
+            a.Quota(J.Read("{\"rateLimits\":{\"rateLimitReachedType\":\"test\"}}"));
+            Check(ProfileDisplay.Status(a)=="Достигнут лимит Codex","quota flag");
+            a.Quota(J.Read("{\"ordinaryUsageAllowed\":false,\"rateLimits\":{\"planType\":\"demo\"}}"));
+            Check(ProfileDisplay.Status(a)=="Ограничение со стороны Codex","unspecified reason does not invent a cause");
+            a.Quota(J.Read("{\"rateLimits\":{\"planType\":\"demo\"}}"));
+            Check(!a.Blocked && a.BlockReason=="" && ProfileDisplay.Status(a)=="Лимиты не получены","clear old reason on refresh");
+            Check(!ProfileDisplay.RefreshError(new Exception("private details")).Contains("private") &&
+                ProfileDisplay.RefreshError(new TimeoutException()).Contains("ожидания"),"safe and specific error labels");
+            var local=new DateTimeOffset(DateTime.Today.AddHours(12));
+            long now=local.ToUnixTimeSeconds();
+            Check(ProfileDisplay.ResetAt(now+5400,now)=="Сегодня в 13:30" &&
+                  ProfileDisplay.ResetAt(now+86400,now).StartsWith("Завтра в "),"local clock and day boundary");
+            Check(ProfileDisplay.ResetAt(0,now)=="Время неизвестно" && ProfileDisplay.Countdown(now-1,now)=="" &&
+                  ProfileDisplay.Countdown(now+20,now)=="< 1 мин","missing, past and imminent reset");
+            Check(Shell.ContentHeight(1230,110,720,true)==696 && Shell.ContentHeight(100,110,1080,true)==475,
+                  "window floor and work area ceiling");
+        }
+        static void Persistence(string dir){
+            var db=new Store(dir,dir);
+            try{
+                db.S.Profiles.Add(Sample("x","First",1,2));
+                db.S.Profiles.Add(Sample("y","Second",3,4));
+                db.S.Active="x";
+                var shell=new Shell(db);
+                shell.TestPin(db.S.Profiles[1]);
+                shell.TestSort(ProfileOrder.Name);
+                var after=new Store(dir,dir).S;
+                Check(after.Active=="x" && after.Profiles[1].Pinned && after.Options.Order==ProfileOrder.Name &&
+                    after.Profiles[0].Id=="x","pin and sort persist, original key assignments survive restart");
+            }finally{if(File.Exists(db.Db))File.Delete(db.Db);}
+        }
+        static Rect Bounds(FrameworkElement element,FrameworkElement root){
+            return element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+        }
+        static string FrameHash(ShopBanner drawing,double phase,double click,double progress=0,
+            double elapsed=0,Point cursor=default(Point)){
+            var v=new DrawingVisual();
+            using(var dc=v.RenderOpen())drawing.RenderFrame(dc,phase,click,progress,elapsed,cursor);
+            var frame=new RenderTargetBitmap(260,78,96,96,PixelFormats.Pbgra32);
+            frame.Render(v);
+            var bytes=new byte[260*78*4];frame.CopyPixels(bytes,260*4,0);
+            return J.Hash(bytes);
+        }
+        static void HuntChecks(){
+            var left=new Point(24,62);var right=new Point(240,8);
+            var face=new ShopBanner.Hunt(1,180,left,left,0);
+            var hit=new ShopBanner.Hunt(1,430,right,right,0);
+            var click=new ShopBanner.Hunt(1,430,right,right,.22);
+            Check(face.Surprise==1 && face.Thrust==0 && hit.Surprise==0 && hit.Thrust==1 && hit.Step==1 && hit.Spark>0,
+                "surprise precedes the strike and impact");
+            Check(click.Thrust==0 && click.Step==0 && click.Spark==0,"click takes priority over an ongoing poke");
+            foreach(double x in new[]{1,130,178,179,210,259}){
+                foreach(double y in new[]{1,39,77}){
+                    var m=Matrix.Identity;
+                    double scale=x>178?.4:.444;
+                    m.Translate(-78,-131);m.Rotate(-46);m.Scale(x>178?-scale:scale,scale);m.Translate(x>178?131:221,55);
+                    Vector extension;
+                    var target=new Point(x,y);
+                    var thrust=ShopBanner.AimFork(m,target,1,out extension);
+                    var tip=thrust.Transform(new Point(17.5,50)+extension);
+                    Check((tip-target).Length<.001 && (thrust.Transform(new Point(78,131))-m.Transform(new Point(78,131))).Length<.001,
+                        "tine reaches pointer with fixed grip "+x+"/"+y);
+                }
+            }
+            var draw=new ShopBanner(true,5,null,true);
+            Check(draw.AimAt(0,left)==left && draw.AimAt(120,right)==right && draw.AimAt(280,right)==right &&
+                draw.AimAt(430,left)==right && draw.AimAt(ShopBanner.CycleMs+50,left)==left,"track, commit, then reacquire pointer");
+            var still=new ShopBanner(false,1,null,false);
+            Check(FrameHash(still,0,0,1,160,left)==FrameHash(still,0,0,1,430,right) &&
+                FrameHash(still,0,0,1,430,right)!=FrameHash(still,0,0) && !still.PlayClick(),"reduced motion retains only a static hover highlight");
+            Check(FrameHash(draw,0,0,1,180,left)!=FrameHash(draw,0,0,1,180,right),"eyes follow cursor before the strike");
+            Check(FrameHash(draw,0,0,0,430,left)==FrameHash(draw,0,0),"leaving at impact restores idle artwork");
+        }
+        static bool WaitForHover(Shell w,ShopBanner visual,double expected){
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            do{
+                Flush(w);
+                if(Math.Abs(visual.Hover-expected)<.001)return true;
+                System.Threading.Thread.Sleep(8);
+            }while(timer.ElapsedMilliseconds<1500);
+            return false;
+        }
+        static void BannerTests(string dir){
+            var db=new Store(dir,dir,true);
+            Start.Mock(db);db.S.Options.AutoHeight=false;
+            var w=new Shell(db){Width=1060,Height=550,Opacity=0,ShowInTaskbar=false,ShowActivated=false};
+            var links=new List<string>();
+            w.OpenShop=links.Add;
+            try{
+                w.Show();Flush(w);
+                HuntChecks();
+                var art=BannerSource.Russian.Value;
+                Check(art.Seconds==4.8 && art.Clips.Count==7 && art.Sample("float",18).X==-9 &&
+                    art.Sample("wink",69).Alpha==0 && art.Sample("hit",18.5).Alpha==1,"source artwork and motion tracks loaded");
+                foreach(bool ru in new[]{true,false}){
+                    Lang.Russian=ru;
+                    var hashes=new HashSet<string>();
+                    for(int i=0;i<7;i++){
+                        w.TestBannerTheme(i,"");Flush(w);
+                        var root=(FrameworkElement)w.Content;
+                        var banner=Buttons(root).Single(x=>AutomationProperties.GetAutomationId(x)=="SellerBanner");
+                        var visual=(ShopBanner)banner.Content;
+                        var label=AutomationProperties.GetName(banner);
+                        var rect=Bounds(banner,root);
+                        var refresh=Find(w,Lang.T("Обновить все лимиты  ·  F5")).Single();
+                        Check(label.StartsWith(ru?"ChatGPT за 200 ₽":"ChatGPT for $2") && label.Contains("@hell_seller_bot") &&
+                            Math.Abs(rect.Width-260)<1 && Math.Abs(rect.Height-78)<1 && rect.Right+15<=Bounds(refresh,root).Left,
+                            "localized full-size banner before refresh "+ru+" / "+i);
+                        hashes.Add(FrameHash(visual,0,0));
+                        var hover=new ShopBanner(ru,i,null,true);
+                        var cursor=new Point(109,55);
+                        Check(new HashSet<string>{FrameHash(hover,0,0),FrameHash(hover,0,0,1,180,cursor),
+                            FrameHash(hover,0,0,1,430,cursor),FrameHash(hover,0,.5,1,430,cursor)}.Count==4,
+                            "distinct idle, surprise, poke and click "+ru+" / "+i);
+                        if(i==5){
+                            Check(FrameHash(visual,0,0)!=FrameHash(visual,18,0) && FrameHash(visual,18,0)!=FrameHash(visual,18,.5),
+                                "independent idle and activation motion "+ru);
+                            Check(!SystemParameters.ClientAreaAnimation || !banner.IsVisible || visual.HasAnimatedProperties,
+                                "banner starts its animation when it becomes visible "+ru);
+                        }
+                    }
+                    w.TestBannerTheme(0,"#CC3388");Flush(w);
+                    var custom=Buttons((FrameworkElement)w.Content).Single(x=>x.Content is ShopBanner);
+                    hashes.Add(FrameHash((ShopBanner)custom.Content,0,0));
+                    Check(hashes.Count==8,"seven distinct palettes plus custom accent "+ru);
+                    w.Width=830;
+                    foreach(var id in new[]{"1",""}){
+                        db.S.Active=id;w.Draw();Flush(w);
+                        var root=(FrameworkElement)w.Content;
+                        var banner=Buttons(root).Single(x=>x.Content is ShopBanner);
+                        var rect=Bounds(banner,root);
+                        var refresh=Find(w,Lang.T("Обновить все лимиты  ·  F5")).Single();
+                        var add=Find(w,Lang.T("Добавить")).Single();
+                        Check(rect.Width>=135 && rect.Right+15<=Bounds(refresh,root).Left && Bounds(add,root).Right<=root.ActualWidth,
+                            "narrow layout fits actions with and without saved sign-in "+ru+" / "+id);
+                        foreach(int percent in new[]{10,50,82}){
+                            var hit=root.InputHitTest(new Point(rect.Left+rect.Width*percent/100,rect.Top+rect.Height*.5)) as DependencyObject;
+                            while(hit!=null && hit!=banner)hit=VisualTreeHelper.GetParent(hit);
+                            Check(banner.IsVisible?hit==banner:hit!=banner,
+                                (banner.IsVisible?"clickable at ":"hidden banner blocks input at ")+percent+"% of banner width");
+                        }
+                    }
+                    db.S.Active="1";w.Width=1060;
+                }
+                Lang.Russian=true;w.TestProfiles();Flush(w);
+                var b=Buttons((FrameworkElement)w.Content).Single(x=>x.Content is ShopBanner);
+                var artView=(ShopBanner)b.Content;
+                var bounds=Bounds(b,(FrameworkElement)w.Content);
+                artView.TrackMouse(new Point(4,4));artView.LeaveMouse();artView.TrackMouse(new Point(180,12));
+                Check(WaitForHover(w,artView,1) && bounds==Bounds(b,(FrameworkElement)w.Content),"rapid hover reentry keeps layout fixed");
+                artView.LeaveMouse();
+                Check(WaitForHover(w,artView,0) && links.Count==0,"hover exit settles without opening Telegram");
+                artView.TrackMouse(new Point(221,32));
+                var context=System.Threading.SynchronizationContext.Current;
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                try{
+                    w.BeginTestRead();
+                    Click(b);Click(b);
+                    Check(!w.EndTestRead(false),"banner does not cancel polling");
+                    var until=DateTime.UtcNow.AddSeconds(2);
+                    while(links.Count==0 && DateTime.UtcNow<until)Flush(w);
+                    Check(links.SequenceEqual(new[]{"https://t.me/hell_seller_bot"}) && db.S.Active=="1","two quick clicks open exactly one fixed Telegram URL");
+                    w.TestAppearance();Flush(w);
+                    Check(!Buttons((FrameworkElement)w.Content).Any(x=>x.Content is ShopBanner),"appearance page has no shop banner");
+                }finally{System.Threading.SynchronizationContext.SetSynchronizationContext(context);}
+            }finally{Lang.Russian=true;w.Close();}
+        }
+        static void TrayWindowChecks(string dir){
+            var db=new Store(dir,dir);
+            Start.Mock(db);
+            db.S.Options.Minimize=true;db.S.Options.Notify=false;db.S.Options.AutoPoll=false;
+            db.S.Options.Overlay=false;db.S.Options.Hotkeys=false;
+            var w=new Shell(db){ShowInTaskbar=false,ShowActivated=false,
+                WindowStartupLocation=WindowStartupLocation.Manual,Left=-15000,Top=-9000};
+            try{
+                w.PrepareWindow();Flush(w);
+                var content=w.Content;
+                Check(w.TestTrayReady && content!=null && !w.TestNativeVisible && !w.IsVisible,
+                    "tray startup has a working icon and no exposed native surface");
+                w.ReopenFromTray();Flush(w);
+                Check(w.TestMainContent && w.Content==content && Find(w,"Настройки").Length==1,
+                    "first open shows the prepared dashboard without repeating setup");
+                w.Close();Flush(w);
+                Check(w.TestTrayReady && !w.IsVisible && !w.TestNativeVisible,"close hides the native and WPF surfaces together");
+                w.TestNativeRestore();
+                Check(w.TestNativeVisible,"fixture exposes the native surface");
+                w.TestPanelTick();Flush(w);
+                Check(w.TestMainContent && Find(w,"Настройки").Length==1,"native restore repairs a hidden WPF visual tree");
+                w.Close();Flush(w);w.ReopenFromTray();Flush(w);
+                Check(w.TestMainContent && w.TestTrayReady && w.Content==content,"repeat tray reopen keeps a single dashboard and timer");
+            }finally{
+                w.QuitTestWindow();
+                if(File.Exists(db.Db))File.Delete(db.Db);
+            }
+        }
+        static void Layout(string dir){
+            var db=new Store(dir,dir,true);
+            Start.Mock(db);
+            var s=db.S;
+            var shell=new Shell(db){Opacity=0,ShowInTaskbar=false,ShowActivated=false};
+            try{
+                shell.Show();Flush(shell);
+                Check(shell.TestMeter(s.Profiles[0],true),"5-hour bar ends the meter, with countdown above and exact reset in tooltip");
+                Check(shell.TestMeter(s.Profiles[0],false),"weekly bar ends the meter, with countdown above and exact reset in tooltip");
+                Check(Find(shell,"Продолжить").Length==0 && Find(shell,"Убрать из очереди").Length==0 && s.Active=="1","no recovery controls on the dashboard");
+                double three=shell.ActualHeight;
+                Console.WriteLine("Three / overflow: "+three+" / "+shell.Overflow);
+                Check(three>475 && (shell.Overflow<=2 || three>=SystemParameters.WorkArea.Height-26),"fits three demo profiles");
+                Check(Find(shell,"Сохранить текущий").Length==0 && Find(shell,"Перейти").Length==1 &&
+                    Find(shell,"Вернуться").Length==0,"avoid duplicate actions in recommendation");
+                Click(Find(shell,"Перейти").Single());
+                Check(s.Active=="2" && Find(shell,"Перейти").Length==0 && Find(shell,"Вернуться").Length==1,"demo only: suggestion and active state");
+                Click(Find(shell,"Вернуться").Single());
+                Check(s.Active=="1","demo return");
+                shell.BeginTestRead();
+                var tab=Find(shell,"Настройки").Single();
+                Check(tab.IsEnabled,"navigation stays enabled during scheduled reads");
+                Click(tab);
+                Check(shell.Page==0 && shell.EndTestRead(false) && shell.Page==2,"foreground navigation runs once after a canceled read");
+                shell.TestProfiles();Flush(shell);
+                shell.BeginTestRead();
+                Click(Find(shell,"Перейти").Single());
+                Check(shell.EndTestRead(true) && s.Active=="1","expired switch action is discarded");
+                var pin=Find(shell,"Закрепить профиль").Last();
+                Click(pin);
+                Check(Order(s)=="312" && Find(shell,"Открепить профиль").Length==1,"pin a row with one click");
+                var sort=Find(shell,"Сортировка · Вручную").Single();
+                var menu=shell.TestMenu(sort);
+                menu.ApplyTemplate();
+                menu.Measure(new Size(230,400));
+                menu.Arrange(new Rect(menu.DesiredSize));menu.UpdateLayout();
+                Check(menu.Items.Count==4 && menu.DesiredSize.Height>=110,"four layout-ready sort items");
+                ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(Order(s)=="321" && Find(shell,"Сортировка · По остатку").Length==1,"sort control updates the view");
+                var choices=Find(shell,"Выбрать");
+                Check(choices.Length==2 && (string)choices[0].ToolTip=="Ctrl + Alt + 3","sorted row still shows original shortcut");
+                Click(Find(shell,"Открепить профиль").Single());
+                Check(Order(s)=="213","unpin within sorted list");
+                s.Profiles[1].Error="Нет свежих данных";shell.Draw();
+                Check(Find(shell,"Обновить лимиты профиля").Length==1 && Find(shell,"Выбрать").Length==2,"retry is local and does not hide profile selection");
+                shell.TestConflict(true);
+                Check(Find(shell,"Выбрать").Length==0 && Find(shell,"Добавить").Length==0 &&
+                    Find(shell,"Перейти").Length==0 && Find(shell,"Проверить").Length==1,"conflict hides unavailable actions");
+                shell.TestConflict(false);
+                s.Profiles.RemoveRange(1,2);shell.Draw();Flush(shell);
+                Console.WriteLine("One / overflow: "+shell.ActualHeight+" / "+shell.Overflow);
+                Check(shell.ActualHeight<three && shell.Overflow<=2,"shrinks for one profile");
+                Check(Find(shell,"Закрепить профиль").Length==0 && !Find(shell,"Сортировка · По остатку").Any(),"hide sorting and pins for one row");
+                shell.Height=550;Flush(shell);shell.Draw();Flush(shell);
+                Check(Math.Abs(shell.ActualHeight-550)<2,"clock redraw respects manual height");
+                s.Active="";shell.Draw();
+                Check(Find(shell,"Сохранить текущий").Length==1,"save returns for an unsaved account");
+                for(int i=1;i<=19;i++)s.Profiles.Add(Sample("n"+i,"Test profile "+i,80,40));
+                shell.Draw();Flush(shell);
+                Console.WriteLine("Twenty / overflow: "+shell.ActualHeight+" / "+shell.Overflow);
+                Check(shell.ActualHeight<=SystemParameters.WorkArea.Height && shell.Overflow>0,"long list stays on screen and scrolls");
+                shell.TestAppearance();Flush(shell);
+                Check(Find(shell,"Высота по числу профилей").Length==1,"auto-height setting exists");
+                Click(Find(shell,"Высота по числу профилей").Single());
+                shell.Height=570;shell.TestProfiles();Flush(shell);
+                Check(!s.Options.AutoHeight && Math.Abs(shell.ActualHeight-570)<2,"manual mode remains stable");
+            }finally{shell.Close();}
+        }
+        [STAThread] public static int Main(string[] args){
+            Lang.Russian=true;
+            string dir=Path.Combine(Path.GetTempPath(),"dashboard-"+Guid.NewGuid().ToString("N"));
+            try{
+                var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+                Store.SecureDirectory(dir);
+                Audit(dir);
+                if(!args.Contains("--audit")){
+                    Model();Persistence(dir);IndicatorChecks();OverlayChecks(dir);TrayWindowChecks(dir);Layout(dir);BannerTests(dir);
+                }
+                app.Shutdown();
+                Console.WriteLine("Passed "+passed);return 0;
+            }catch(Exception e){Console.WriteLine(e.ToString());return 1;}
+            finally{if(Directory.Exists(dir))Directory.Delete(dir,false);}
+        }
+    }
+}
+#endif
