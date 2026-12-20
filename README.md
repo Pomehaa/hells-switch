@@ -4,7 +4,7 @@
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
-![Hell’S Switch showing three sample profiles, remaining limits and a recommendation](docs/profiles-en.png)
+![Codex profiles with the smiling starter character between the active profile and the recommendation](docs/profiles-infernal-en.png)
 
 The demo above shows why Studio is recommended. Its lower remaining limit is 86%, compared with 54% for Main. Both time windows matter.
 
