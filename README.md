@@ -4,6 +4,10 @@
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
+![Hell’S Switch showing three sample profiles, remaining limits and a recommendation](docs/profiles-en.png)
+
+The demo above shows why Studio is recommended. Its lower remaining limit is 86%, compared with 54% for Main. Both time windows matter.
+
 ![Infernal path at stage one with XP, the progress theme switch and nine locked evolutions](docs/infernal-en.png)
 
 **Infernal path** · One of ten forms is unlocked at the start. In this example, the next is 7 XP away. [How progression works](#character-progress)
@@ -22,10 +26,6 @@ Switch between your own Codex Desktop profiles on Windows. See the remaining fiv
 Real profiles require the Windows desktop version of Codex with its signed CLI and file-based sign-in. Hell’S Switch is an independent project. It is not affiliated with OpenAI.
 
 ## Daily use
-
-![Hell’S Switch showing three sample profiles, remaining limits and a recommendation](docs/profiles-en.png)
-
-The demo above shows why Studio is recommended. Its lower remaining limit is 86%, compared with 54% for Main. Both time windows matter.
 
 | Action | Where to find it |
 | --- | --- |
