@@ -32,7 +32,7 @@ Real profiles require the Windows desktop version of Codex with its signed CLI a
 
 **Profiles with 0% left for the week** move to the bottom of the list, even when pinned, and disappear from the Codex overlay. The overlay hides when every profile is out of weekly quota. Shortcut numbers stay the same.
 
-A sleeping devil or angel replaces the initials. If you haven't chosen a path yet, you'll see a sleeping crescent moon. Hover over the avatar to see the reset time when available. Once Codex reports a positive weekly balance, the initials and overlay entry return. Running out of five-hour quota alone leaves both in place.
+If **Progress theme** is off or you haven't chosen a path yet, a sleeping crescent moon replaces the initials. With **Progress theme** on, the avatar shows a sleeping devil or angel to match your path. Hover over the avatar to see the reset time when available. Once Codex reports a positive weekly balance, the initials and overlay entry return. Running out of five-hour quota alone leaves both in place.
 
 | Action | Where to find it |
 | --- | --- |

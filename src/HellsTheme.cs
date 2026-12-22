@@ -171,8 +171,8 @@ namespace Orbit {
             if(ProfileDisplay.WeeklyExhausted(p)){
                 disk.Background=Brushes.Transparent;
                 if(current)Put(disk,new Ellipse{Stroke=PrintAccent,StrokeThickness=2,Margin=new Thickness(-2)});
-                var badge=Put(disk,EvolutionArt.Icon(BranchChosen?Ornament.SleepingAvatar:Ornament.SleepingMoon,
-                    BranchChosen && AngelTheme,size));
+                var badge=Put(disk,Evolved?EvolutionArt.Icon(Ornament.SleepingAvatar,AngelTheme,size):
+                    EvolutionArt.Icon(Ornament.SleepingMoon,false,size));
                 var hint=ProfileDisplay.WeeklyHint(p);
                 disk.ToolTip=hint;
                 System.Windows.Automation.AutomationProperties.SetName(badge,hint);

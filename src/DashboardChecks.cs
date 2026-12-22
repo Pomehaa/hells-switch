@@ -246,22 +246,25 @@ namespace Orbit {
             s.Profiles.Add(p);s.Active=p.Id;
             var shell=new Shell(db);
             try{
-                foreach(bool dense in new[]{false,true})foreach(bool angel in new[]{false,true}){
+                foreach(bool dense in new[]{false,true})foreach(bool angel in new[]{false,true})
+                foreach(bool styled in new[]{true,false}){
                     s.Character=new CharacterProgress{BranchChosen=true,Angel=angel,HellXP=2025,AngelXP=2025};
-                    s.Options.Dense=dense;s.Options.ProgressStyle=!dense;
+                    s.Options.Dense=dense;s.Options.ProgressStyle=styled;
                     Lang.Russian=!angel;
                     int size=dense?34:43;
                     var disk=shell.TestAvatar(p,!dense);
                     var badge=Nodes<Image>(disk).Single();
                     var hint=AutomationProperties.GetName(badge);
+                    var expected=styled?EvolutionArt.Icon(Ornament.SleepingAvatar,angel,size):EvolutionArt.Icon(Ornament.SleepingMoon,false,size);
                     Check(disk.Width==size && disk.Height==size && badge.Width==size && Math.Abs(badge.Height-size)<.01 &&
-                        badge.Source==EvolutionArt.Icon(Ornament.SleepingAvatar,angel,size).Source &&
+                        badge.Source==expected.Source &&
                         !ContainsText(disk,p.Initials()) && hint==(string)disk.ToolTip &&
                         hint.Contains(Lang.T("Исчерпан лимит на 7 дней")) &&
                         hint.IndexOf(ProfileDisplay.ResetAt(p.WeekAt,J.Now),StringComparison.OrdinalIgnoreCase)>=0,
-                        "weekly avatar, dimensions and localized reset: angel="+angel+" dense="+dense);
+                        "weekly avatar, dimensions and localized reset: angel="+angel+" dense="+dense+" styled="+styled);
                 }
                 s.Character=new CharacterProgress();Lang.Russian=true;
+                s.Options.ProgressStyle=true;
                 p.Five=0;p.WeekAt=0;
                 var neutral=shell.TestAvatar(p,false);
                 Check(Nodes<Image>(neutral).Single().Source==EvolutionArt.Icon(Ornament.SleepingMoon,false,34).Source &&
@@ -276,6 +279,23 @@ namespace Orbit {
                 p.Week=1;
                 Check(ContainsText(shell.TestAvatar(p,false),"BS") && p.Color=="#459BCD" && s.Active==p.Id,
                     "weekly recovery restores the original avatar despite five-hour zero");
+                p.Week=0;p.WeekAt=J.Now+86400;s.Options.AnimateCharacter=false;
+                foreach(bool angel in new[]{false,true}){
+                    s.Character=new CharacterProgress{BranchChosen=true,Angel=angel,HellXP=25,AngelXP=25};
+                    shell.Draw();
+                    foreach(bool styled in new[]{false,true}){
+                        Press(shell,"Персонаж");Press(shell,"ProgressStyle");Press(shell,"Профили");
+                        var expected=styled?EvolutionArt.Icon(Ornament.SleepingAvatar,angel,34):EvolutionArt.Icon(Ornament.SleepingMoon,false,34);
+                        var editor=new Window();
+                        try{
+                            var list=LayoutRoot((FrameworkElement)shell.Content);
+                            var form=LayoutRoot(shell.TestEditPanel(editor,p));
+                            Check(s.Options.ProgressStyle==styled && s.Character.Angel==angel && s.Character.XP==25 &&
+                                new[]{list,form}.All(root=>Nodes<Image>(root).Single(i=>AutomationProperties.GetName(i)==ProfileDisplay.WeeklyHint(p)).Source==expected.Source),
+                                "progress toggle updates list and editor immediately: angel="+angel+" styled="+styled);
+                        }finally{editor.Close();}
+                    }
+                }
             }finally{Lang.Russian=true;shell.Close();}
         }
         static void WeeklyPanelChecks(string dir){
