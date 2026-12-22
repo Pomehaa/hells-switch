@@ -4,21 +4,21 @@
 
 ## Verify the Windows download / Проверка файла
 
-Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6). From their folder, run the following in PowerShell.
+Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7). From their folder, run the following in PowerShell.
 
-Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6). Откройте PowerShell в папке с обоими файлами и выполните проверку.
+Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7). Откройте PowerShell в папке с обоими файлами и выполните проверку.
 
 ```powershell
 $entry = (Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim()
 if ($entry -notmatch '^([a-f0-9]{64})\s+HellsSwitch\.exe$') { throw 'Unexpected checksum file' }
 $expected = $Matches[1]
 $actual = (Get-FileHash -LiteralPath .\HellsSwitch.exe -Algorithm SHA256 -ErrorAction Stop).Hash
-if ($actual -ne $expected -or $actual -ne 'c13da6714a7b69c7d5eb59eb3a209b4d62297bbd13ce192fc69757ca061e9b43') { throw 'Checksum mismatch' }
+if ($actual -ne $expected -or $actual -ne 'fe6df37c9dc329652b332d5a8d19e118c4a7a891859f984a785a2d3ba75b60c7') { throw 'Checksum mismatch' }
 $actual
 ```
 
-**HellsSwitch.exe · 1.9.6 · Windows x64**<br>
-`c13da6714a7b69c7d5eb59eb3a209b4d62297bbd13ce192fc69757ca061e9b43`
+**HellsSwitch.exe · 1.9.7 · Windows x64**<br>
+`fe6df37c9dc329652b332d5a8d19e118c4a7a891859f984a785a2d3ba75b60c7`
 
 This checks that the file matches the release. It does not authenticate the publisher. The executable is unsigned. Do not run it if the values differ.
 

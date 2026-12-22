@@ -1,6 +1,6 @@
 # Hell’S Switch
 
-**[Скачать 1.9.6 для Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.6/HellsSwitch.exe)** · [Релиз и контрольная сумма](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6) · [English](README.md)
+**[Скачать 1.9.7 для Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.7/HellsSwitch.exe)** · [Релиз и контрольная сумма](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7) · [English](README.md)
 
 Переключайте свои профили Codex Desktop из одного окна. Сравнивайте остатки на пять часов и на неделю, закрепляйте нужные профили и выбирайте их прямо на панели поверх Codex.
 

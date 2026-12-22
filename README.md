@@ -1,6 +1,6 @@
 # Hell’S Switch
 
-**[Download 1.9.6 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.6/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6) · [Инструкция на русском](README.ru.md)
+**[Download 1.9.7 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.7/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7) · [Инструкция на русском](README.ru.md)
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
