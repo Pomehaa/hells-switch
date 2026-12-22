@@ -65,8 +65,14 @@ namespace Orbit {
         internal FrameworkElement TestAvatar(Profile p,bool current){
             Theme();return Initial(p,current);
         }
+        internal Grid TestProfileRow(Profile p){
+            Theme();
+            var host=new StackPanel();
+            ProfileRow(host,p,p.Id==S.Active,1);
+            return (Grid)host.Children[0];
+        }
         internal bool TestMeter(Profile p,bool shortWindow){
-            var meter=(StackPanel)Meter(p,shortWindow);
+            var meter=(StackPanel)Meter(p,shortWindow,ProfileDisplay.WeeklyExhausted(p)?WeeklyGray:null);
             var line=(Grid)meter.Children[0];
             var above=((TextBlock)line.Children[1]).Text;
             var when=ProfileDisplay.ResetAt(shortWindow?p.FiveAt:p.WeekAt,J.Now);
@@ -239,6 +245,54 @@ namespace Orbit {
             week.Quota(J.Read("{\"rateLimits\":{\"secondary\":{\"windowDurationMins\":10080,\"usedPercent\":99}}}"));
             Check(Order(s)=="14253" && week.Pinned && s.Active=="1","a positive weekly reading restores the pinned position");
         }
+        static bool GrayDrawing(ImageSource source){
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen())dc.DrawImage(source,new Rect(0,0,64,64));
+            var frame=new RenderTargetBitmap(64,64,96,96,PixelFormats.Pbgra32);
+            frame.Render(visual);
+            var pixels=new byte[64*64*4];frame.CopyPixels(pixels,64*4,0);
+            int light=0,dark=0;
+            for(int i=0;i<pixels.Length;i+=4){
+                if(pixels[i]!=pixels[i+1] || pixels[i]!=pixels[i+2])return false;
+                if(pixels[i+3]<245)continue;
+                if(pixels[i]>175)light++;
+                if(pixels[i]<65)dark++;
+            }
+            return light>50 && dark>200;
+        }
+        static void WeeklyColorChecks(Shell shell,State s,Profile p){
+            var gray=Color.FromRgb(50,52,56);
+            s.Options.ProgressStyle=false;s.Options.Graphite=true;s.Options.Night=false;s.Options.Theme=0;
+            s.Options.Dense=false;Lang.Russian=true;
+            p.Five=0;p.Week=0;p.Pinned=true;
+            var row=shell.TestProfileRow(p);LayoutRoot(row);
+            var labels=Nodes<TextBlock>(row).Where(t=>t.Text=="0%" || t.Text==ProfileDisplay.Status(p) || t.Text=="Активен").ToArray();
+            var mark=Nodes<System.Windows.Shapes.Path>(row).Single(x=>x.Fill!=null);
+            var ring=Nodes<System.Windows.Shapes.Ellipse>(row).Single();
+            Func<TextBlock,Color> color=t=>((SolidColorBrush)t.Foreground).Color;
+            Check(labels.Length==4 && ((SolidColorBrush)ring.Stroke).Color==gray &&
+                (SystemParameters.HighContrast || labels.All(t=>color(t)==gray) && ((SolidColorBrush)mark.Fill).Color==gray),
+                "both zero values, warning, active marker and pin use the empty Graphite track color");
+            var tick=Nodes<TickMeter>(row).Last();
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen())dc.DrawRectangle(new VisualBrush(tick),null,new Rect(0,0,tick.ActualWidth,12));
+            var frame=new RenderTargetBitmap(12,12,96,96,PixelFormats.Pbgra32);
+            frame.Render(visual);var pixels=new byte[12*12*4];frame.CopyPixels(pixels,48,0);
+            Check(Enumerable.Range(0,144).Any(i=>pixels[4*i]==gray.B && pixels[4*i+1]==gray.G &&
+                pixels[4*i+2]==gray.R && pixels[4*i+3]==255),"weekly gray matches the rendered empty track");
+            Action<RoutedEvent> pointer=ev=>row.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice,0){RoutedEvent=ev});
+            pointer(UIElement.MouseEnterEvent);
+            Check(labels.All(t=>color(t).R>=180),"weekly gray brightens for inspection");
+            pointer(UIElement.MouseLeaveEvent);
+            Check(SystemParameters.HighContrast || labels.All(t=>color(t)==gray),"weekly gray restored on pointer exit");
+            p.Pinned=false;p.Week=50;
+            var normal=shell.TestProfileRow(p);
+            var restored=Nodes<TextBlock>(normal).Where(t=>t.Text=="0%" || t.Text==ProfileDisplay.Status(p)).ToArray();
+            Check(restored.Length==2 && restored.All(t=>color(t).R>color(t).G) && ContainsText(normal,p.Initials()),
+                "five-hour zero alone retains its warning and initials");
+            p.Five=80;p.Week=0;
+        }
         static void WeeklyAvatarChecks(string dir){
             var db=new Store(dir,dir,true);
             var s=db.S;
@@ -246,6 +300,7 @@ namespace Orbit {
             s.Profiles.Add(p);s.Active=p.Id;
             var shell=new Shell(db);
             try{
+                WeeklyColorChecks(shell,s,p);
                 foreach(bool dense in new[]{false,true})foreach(bool angel in new[]{false,true})
                 foreach(bool styled in new[]{true,false}){
                     s.Character=new CharacterProgress{BranchChosen=true,Angel=angel,HellXP=2025,AngelXP=2025};
@@ -257,7 +312,7 @@ namespace Orbit {
                     var hint=AutomationProperties.GetName(badge);
                     var expected=styled?EvolutionArt.Icon(Ornament.SleepingAvatar,angel,size):EvolutionArt.Icon(Ornament.SleepingMoon,false,size);
                     Check(disk.Width==size && disk.Height==size && badge.Width==size && Math.Abs(badge.Height-size)<.01 &&
-                        badge.Source==expected.Source &&
+                        badge.Source==expected.Source && GrayDrawing(badge.Source) &&
                         !ContainsText(disk,p.Initials()) && hint==(string)disk.ToolTip &&
                         hint.Contains(Lang.T("Исчерпан лимит на 7 дней")) &&
                         hint.IndexOf(ProfileDisplay.ResetAt(p.WeekAt,J.Now),StringComparison.OrdinalIgnoreCase)>=0,

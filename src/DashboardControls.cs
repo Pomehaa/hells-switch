@@ -25,13 +25,13 @@ namespace Orbit {
             scroll=profile.Pinned && !ProfileDisplay.WeeklyExhausted(profile)?0:view.VerticalOffset;
             Draw();
         }
-        Button PinButton(Profile profile){
+        Button PinButton(Profile profile,Brush pinColor){
             var action=profile.Pinned?Lang.T("Открепить"):Lang.T("Закрепить");
             var btn=Btn("",()=>TogglePin(profile),3,"",32,action+Lang.T(" профиль"));
             btn.Padding=new Thickness(3);
             AutomationProperties.SetName(btn,action+Lang.T(" профиль"));
             AutomationProperties.SetItemStatus(btn,profile.Pinned?Lang.T("Закреплён"):"");
-            btn.Content=Art.Pin(profile.Pinned?PrintAccent:muted,profile.Pinned);
+            btn.Content=Art.Pin(profile.Pinned?pinColor:muted,profile.Pinned);
             btn.MouseEnter+=delegate{btn.Background=raised;};
             btn.MouseLeave+=delegate{btn.Background=Brushes.Transparent;};
             return btn;

@@ -145,15 +145,34 @@ namespace Orbit {
             if(count>1)Grid.SetColumnSpan(Put(row,SortButton(),3),3);
             Rule(body,true);
         }
-        FrameworkElement Meter(Profile p,bool shortWindow){
+        // The empty track on Graphite is the reference colour for a spent week.
+        static readonly SolidColorBrush WeeklyGray=(SolidColorBrush)B("#323438");
+        Brush WeeklyRowInk(Grid row){
+            // Keep the resting colour of the empty ticks, but make the fine print
+            // easy to read on dark backgrounds with either mouse or keyboard.
+            if(Ratio(WeeklyGray,bg)>=4.5)return WeeklyGray;
+            var readable=(SolidColorBrush)B(Light(bg)<.095?"#BFC0C2":Light(bg)<.18?"#FFFFFF":"#111111");
+            if(SystemParameters.HighContrast)return readable;
+            var tone=WeeklyGray.Clone();
+            row.Background=Brushes.Transparent;
+            Action<bool> update=highlight=>tone.Color=highlight?readable.Color:WeeklyGray.Color;
+            row.MouseEnter+=delegate{update(true);};
+            row.MouseLeave+=delegate{update(row.IsKeyboardFocusWithin);};
+            row.IsKeyboardFocusWithinChanged+=delegate{update(row.IsMouseOver || row.IsKeyboardFocusWithin);};
+            return tone;
+        }
+        FrameworkElement Meter(Profile p,bool shortWindow,Brush weekly){
             var read=p.Reading(shortWindow);
             int left=read.Remaining;long at=read.Reset;
-            bool current=p.Fresh() && (shortWindow?p.Five:p.Week)>=0, restricted=p.Blocked || p.Score()==0;
+            bool current=p.Fresh() && (shortWindow?p.Five:p.Week)>=0;
             bool cached=!current && read.Known();
-            var fill=!current || (restricted && left!=0)?muted:ScoreColor(left);
+            bool subdued=left!=0 && (weekly!=null || p.Blocked || p.Score()==0);
+            var fill=!current || subdued?muted:ScoreColor(left);
+            var number=cached || (subdued && current)?muted:left==0 && current?bad:ink;
+            if(weekly!=null && left==0){fill=WeeklyGray;number=weekly;}
             var meter=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=M(0,0,19)};
             var line=Put(meter,GridOf(0,-1));
-            Put(line,Heavy(cached?"~"+Pct(left):Pct(left),Evolved && !O.Dense?22:19,cached || (restricted && left!=0 && current)?muted:left==0 && current?bad:ink));
+            Put(line,Heavy(cached?"~"+Pct(left):Pct(left),Evolved && !O.Dense?22:19,number));
             long now=J.Now;
             var when=cached?ProfileDisplay.AsOf(read.Observed):ProfileDisplay.ResetAt(at,now);
             var wait=cached?when:ProfileDisplay.Countdown(at,now);
@@ -170,7 +189,7 @@ namespace Orbit {
             var disk=new Grid{Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center};
             if(ProfileDisplay.WeeklyExhausted(p)){
                 disk.Background=Brushes.Transparent;
-                if(current)Put(disk,new Ellipse{Stroke=PrintAccent,StrokeThickness=2,Margin=new Thickness(-2)});
+                if(current)Put(disk,new Ellipse{Stroke=WeeklyGray,StrokeThickness=2,Margin=new Thickness(-2)});
                 var badge=Put(disk,Evolved?EvolutionArt.Icon(Ornament.SleepingAvatar,AngelTheme,size):
                     EvolutionArt.Icon(Ornament.SleepingMoon,false,size));
                 var hint=ProfileDisplay.WeeklyHint(p);
@@ -194,6 +213,7 @@ namespace Orbit {
         }
         void ProfileRow(Panel host,Profile p,bool current,int n){
             var row=Columns(host);
+            var weekly=ProfileDisplay.WeeklyExhausted(p)?WeeklyRowInk(row):null;
             int space=O.Dense?11:Evolved?14:15;
             row.Margin=M(Evolved?5:0,space,Evolved?5:0,space);
             if(Evolved && !O.Dense)row.MinHeight=50;
@@ -213,7 +233,7 @@ namespace Orbit {
             if(details!=""&&!O.Dense)Put(who,Text(details,12,muted)).Margin=M(0,2);
             if(problem!=""){
                 var line=Put(who,GridOf(-1,0));line.Margin=M(0,2);
-                var issue=Put(line,Text(problem,12,p.Error!="" || p.Blocked || p.Score()==0?bad:warn,true));
+                var issue=Put(line,Text(problem,12,weekly??(p.Error!="" || p.Blocked || p.Score()==0?bad:warn),true));
                 issue.ToolTip=problem+"\n"+ProfileDisplay.Guidance(p);
                 if(!other && !p.Fresh() && (!busy || polling)){
                     var retry=Put(line,Btn("",()=>HealthCheck(p),3,"",19,Lang.T("Обновить лимиты профиля")),1);
@@ -221,15 +241,15 @@ namespace Orbit {
                 }
             }
             who.ToolTip=Info(p)+(p.Note==""?"":"\n"+p.Note)+(O.Hotkeys && n<=9?"\n"+O.Keys+" + "+n:"");
-            Put(row,Meter(p,true),1);Put(row,Meter(p,false),2);
+            Put(row,Meter(p,true,weekly),1);Put(row,Meter(p,false,weekly),2);
             if(current){
-                var status=Put(row,Text(Lang.T("Активен"),14,PrintAccent,true),3);
+                var status=Put(row,Text(Lang.T("Активен"),14,weekly??PrintAccent,true),3);
                 status.FontWeight=FontWeights.ExtraBold;status.HorizontalAlignment=HorizontalAlignment.Center;
             }else if(!other && (!busy || polling)){
                 var select=Put(row,Btn(Lang.T("Выбрать"),()=>Switch(p),0,"",34,O.Hotkeys&&n<=9?O.Keys+" + "+n:Lang.T("Сменить профиль")),3);
                 select.Background=Evolved?B(AngelTheme?"#FFFDF9":"#201E22"):Brushes.Transparent;
             }
-            if(S.Profiles.Count>1||p.Pinned)Put(row,PinButton(p),4).Margin=M(6);
+            if(S.Profiles.Count>1||p.Pinned)Put(row,PinButton(p,weekly??PrintAccent),4).Margin=M(6);
             var menu=Put(row,Btn("",()=>Edit(p),3,"",32,Lang.T("Параметры профиля")),5);
             menu.Margin=M(2);menu.Content=Text("•••",12,muted,true);menu.Padding=new Thickness(1);
             Rule(host);

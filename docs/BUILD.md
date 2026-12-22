@@ -13,12 +13,12 @@ $entry = (Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim
 if ($entry -notmatch '^([a-f0-9]{64})\s+HellsSwitch\.exe$') { throw 'Unexpected checksum file' }
 $expected = $Matches[1]
 $actual = (Get-FileHash -LiteralPath .\HellsSwitch.exe -Algorithm SHA256 -ErrorAction Stop).Hash
-if ($actual -ne $expected -or $actual -ne 'fe6df37c9dc329652b332d5a8d19e118c4a7a891859f984a785a2d3ba75b60c7') { throw 'Checksum mismatch' }
+if ($actual -ne $expected -or $actual -ne '4080db5a2e9c27121e36278cb9e08316136f422a0ebd980807f841d65fcb36a8') { throw 'Checksum mismatch' }
 $actual
 ```
 
 **HellsSwitch.exe · 1.9.7 · Windows x64**<br>
-`fe6df37c9dc329652b332d5a8d19e118c4a7a891859f984a785a2d3ba75b60c7`
+`4080db5a2e9c27121e36278cb9e08316136f422a0ebd980807f841d65fcb36a8`
 
 This checks that the file matches the release. It does not authenticate the publisher. The executable is unsigned. Do not run it if the values differ.
 

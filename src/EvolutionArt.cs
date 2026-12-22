@@ -49,59 +49,65 @@ namespace Orbit {
             return image;
         }
         static void Bounds(DrawingContext dc,double w,double h){dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,w,h));}
-        // The small profile badge is also used in compact rows (34 DIPs). Keep
-        // its eyes, horns/halo and sleep mark legible without a font or animation.
+        // Original pen-and-ink badges. All three share the same 64-unit silhouette
+        // and a grayscale palette, including the highlights and the sleep mark.
         static void SleepingAvatar(DrawingContext d,bool angel,bool moon){
             Bounds(d,64,64);
-            var night=Paint(moon?"#302749":angel?"#192351":"#351323");
-            var rim=Paint(moon?"#B4B5F8":angel?"#94C5FF":"#F69567");
-            var cream=Paint("#FFF5CF");
-            d.DrawEllipse(moon?Blend(80,"#524883","#24213E"):angel?
-                Blend(85,"#548CEE","#213375"):Blend(85,"#662439","#271126"),
-                Line(rim,2),new Point(31,33),29.5,29.5);
+            var black=Paint("#141414");
+            var paper=Paint("#E4E4E4");
+            var mid=Paint("#939393");
+            d.DrawEllipse(Paint("#333333"),Line(mid,1.8),new Point(31,33),29.5,29.5);
             if(moon){
-                Path(d,"M34 12C9 13 3 46 25 54Q46 61 54 39C35 49 19 25 34 12Z",
-                    Blend(80,"#FFFEDD","#FFD17D"),cream,2);
-                Path(d,"M15 34Q20 41 25 34M25 45Q28 48 31 44",null,night,3);
-                Path(d,"M37 21Q38 27 44 28Q38 29 37 35Q36 29 30 28Q36 27 37 21",cream);
+                // A crescent in profile with a striped nightcap, a curled lash and a round nose.
+                const string crescent="M35 10C18 6 5 20 6 35C8 56 39 69 55 39C43 48 29 42 29 29Q27 18 35 10Z";
+                Path(d,crescent,paper,black,2.8);
+                Path(d,"M9 33Q17 57 48 46C34 62 9 52 9 33Z",mid);
+                Path(d,"M8 24C9 9 23 5 32 7Q41 7 42 16L35 11L31 16Z",mid,black,2.6);
+                Path(d,"M12 18Q16 10 23 10L18 17M25 14Q28 9 31 9L29 14",paper);
+                Path(d,"M7 22Q20 11 34 14L32 20Q20 19 8 29Z",paper,black,2.4);
+                d.DrawEllipse(paper,Line(black,2),new Point(42,17),4.6,4.6);
+                Path(d,"M13 29Q20 36 26 27Q25 37 15 34L11 31L16 32Z",black,black,1.2);
+                Path(d,"M16 26Q19 22 23 24",null,black,1.8);
+                d.DrawEllipse(black,null,new Point(31,32),5.5,4.6);
+                d.DrawEllipse(Brushes.White,null,new Point(32,30.5),2,1.2);
+                Path(d,"M18 40Q22 37 24 39M21 39Q25 47 33 41",null,black,2.5);
+                Path(d,"M45 23Q46 29 52 30Q46 31 45 37Q44 31 38 30Q44 29 45 23Z",paper);
             }else{
                 if(angel){
-                    d.PushTransform(new RotateTransform(-10,27,12));
-                    d.DrawEllipse(null,Line(night,7),new Point(27,12),15,4.5);
-                    d.DrawEllipse(null,Line(Paint("#FFCA39"),4.5),new Point(27,12),15,4.5);
-                    Path(d,"M13 11Q22 5 38 9",null,cream,2);
+                    d.PushTransform(new RotateTransform(-10,27,11));
+                    d.DrawEllipse(null,Line(black,7),new Point(27,11),15,4.5);
+                    d.DrawEllipse(null,Line(paper,4),new Point(27,11),15,4.5);
                     d.Pop();
-                    Path(d,"M14 37L3 29Q2 46 16 48M48 37L59 29Q60 46 46 48",
-                        Brushes.White,night,2);
+                    Path(d,"M16 45Q6 48 6 41L9 40Q3 39 3 28L17 34M46 45Q56 48 56 41L53 40Q59 39 59 28L45 34",
+                        paper,black,2.4);
                 }else{
                     Path(d,"M19 30C8 28 4 16 11 5Q12 17 24 18L26 25M36 25L37 18Q47 15 46 5C53 13 54 26 42 30",
-                        Blend(77,"#502535","#160F1D"),Paint("#FFD49E"),2.4);
-                    Path(d,"M11 16Q12 20 15 21M47 16Q46 20 43 21",null,rim,1.8);
-                    Path(d,"M17 33L4 29Q5 42 17 45M45 33L58 29Q57 42 45 45",
-                        Paint("#E84B37"),night,2.5);
+                        black,paper,2.5);
+                    Path(d,"M11 16Q12 20 15 21M47 16Q46 20 43 21",null,mid,1.8);
+                    Path(d,"M17 33L3 28Q5 43 17 45M45 33L59 28Q57 43 45 45",mid,black,2.5);
                 }
-                Path(d,"M11 40C11 26 20 20 31 20S51 26 51 40C51 52 41 56 31 56S11 52 11 40Z",
-                    angel?Blend(84,"#FFF6DC","#FFD29F"):Blend(78,"#FF8A49","#FC4527","#CB252C"),night,3);
+                Path(d,"M10 41C10 27 19 19 31 19S52 27 52 41C52 54 40 57 31 57S10 54 10 41Z",
+                    angel?paper:Paint("#BDBDBD"),black,3);
+                Path(d,"M13 43Q19 54 31 53Q44 53 49 43C47 60 15 60 13 43Z",mid);
                 if(angel){
-                    Path(d,"M11 37C10 22 20 18 31 18S52 24 51 37Q41 35 38 27Q35 34 25 33L28 27Q22 34 11 37Z",
-                        Blend(82,"#FFF499","#FFB42D"),night,2.5);
+                    Path(d,"M11 35C8 29 12 20 20 21C22 14 33 13 37 19Q51 17 51 35Q43 33 39 26Q33 35 26 27Q23 33 11 35Z",
+                        mid,black,2.5);
+                    Path(d,"M28 25Q29 19 34 22Q36 26 32 26",null,paper,2);
                 }else{
-                    Path(d,"M21 25Q22 19 28 16L28 21L37 15Q37 22 34 25",
-                        Paint("#FF7E3C"),night,2.5);
+                    Path(d,"M20 26Q22 20 28 16L28 21L37 15Q37 22 34 25",Paint("#BDBDBD"),black,2.5);
                 }
-                var blush=Paint(angel?"#FF9377":"#FF9770");
-                d.DrawEllipse(blush,null,new Point(18,44.5),4,2.2);
-                d.DrawEllipse(blush,null,new Point(44,44.5),4,2.2);
-                Path(d,"M17 37Q21.5 43 26 37M36 37Q40.5 43 45 37",null,night,3.8);
-                if(angel)d.DrawEllipse(night,null,new Point(31,46.5),2.6,3);
+                Path(d,"M15 35Q22 42 27 35Q25 44 17 40ZM47 35Q40 42 35 35Q37 44 45 40Z",black,black,1.5);
+                d.DrawEllipse(black,null,new Point(31,40.5),4.5,3.3);
+                d.DrawEllipse(Brushes.White,null,new Point(30,39.5),1.6,1);
+                if(angel)d.DrawEllipse(black,null,new Point(31,48.5),2.8,3.4);
                 else {
-                    Path(d,"M32 46L35 52L39 44Z",cream,night,1.2);
-                    Path(d,"M25 45Q31 50 37 45",null,night,2.8);
+                    Path(d,"M33 47L36 53L40 45Z",Brushes.White,black,1.5);
+                    Path(d,"M22 44Q31 51 40 44",null,black,2.7);
                 }
             }
             const string z="M48 7L58 5L50 18L60 16";
-            Path(d,z,null,night,7);
-            Path(d,z,null,cream,3.7);
+            Path(d,z,null,black,7);
+            Path(d,z,null,paper,3.8);
         }
         static void Draw(DrawingContext d,Ornament part,bool angel){
             var warm=Paint(angel?"#E8A41D":"#FF7333");
