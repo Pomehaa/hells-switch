@@ -221,7 +221,7 @@ namespace Orbit {
             Put(identity,Initial(p,current)).Margin=M(0,0,13);
             var who=Put(identity,new StackPanel{Margin=M(0,0,18),VerticalAlignment=VerticalAlignment.Center},1);
             var head=Put(who,GridOf(-1,0));head.HorizontalAlignment=HorizontalAlignment.Left;
-            var name=Put(head,Heavy(p.Name,Evolved && !O.Dense?20:18));name.ToolTip=p.Name;
+            var name=Put(head,Heavy(p.Name,Evolved && !O.Dense?20:18,weekly??ink));name.ToolTip=p.Name;
             if(!String.IsNullOrEmpty(p.Plan)){
                 var plan=Put(head,Box(Caps(p.Plan,muted),Mix(bg,ink,.058),4),1);
                 plan.Padding=new Thickness(6,1,6,1);plan.VerticalAlignment=VerticalAlignment.Center;

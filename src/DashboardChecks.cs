@@ -266,13 +266,13 @@ namespace Orbit {
             s.Options.Dense=false;Lang.Russian=true;
             p.Five=0;p.Week=0;p.Pinned=true;
             var row=shell.TestProfileRow(p);LayoutRoot(row);
-            var labels=Nodes<TextBlock>(row).Where(t=>t.Text=="0%" || t.Text==ProfileDisplay.Status(p) || t.Text=="Активен").ToArray();
+            var labels=Nodes<TextBlock>(row).Where(t=>t.Text==p.Name || t.Text=="0%" || t.Text==ProfileDisplay.Status(p) || t.Text=="Активен").ToArray();
             var mark=Nodes<System.Windows.Shapes.Path>(row).Single(x=>x.Fill!=null);
             var ring=Nodes<System.Windows.Shapes.Ellipse>(row).Single();
             Func<TextBlock,Color> color=t=>((SolidColorBrush)t.Foreground).Color;
-            Check(labels.Length==4 && ((SolidColorBrush)ring.Stroke).Color==gray &&
+            Check(labels.Length==5 && ((SolidColorBrush)ring.Stroke).Color==gray &&
                 (SystemParameters.HighContrast || labels.All(t=>color(t)==gray) && ((SolidColorBrush)mark.Fill).Color==gray),
-                "both zero values, warning, active marker and pin use the empty Graphite track color");
+                "nickname, both zero values, warning, active marker and pin use the empty Graphite track color");
             var tick=Nodes<TickMeter>(row).Last();
             var visual=new DrawingVisual();
             using(var dc=visual.RenderOpen())dc.DrawRectangle(new VisualBrush(tick),null,new Rect(0,0,tick.ActualWidth,12));
@@ -289,9 +289,20 @@ namespace Orbit {
             p.Pinned=false;p.Week=50;
             var normal=shell.TestProfileRow(p);
             var restored=Nodes<TextBlock>(normal).Where(t=>t.Text=="0%" || t.Text==ProfileDisplay.Status(p)).ToArray();
-            Check(restored.Length==2 && restored.All(t=>color(t).R>color(t).G) && ContainsText(normal,p.Initials()),
-                "five-hour zero alone retains its warning and initials");
+            Check(restored.Length==2 && restored.All(t=>color(t).R>color(t).G) && ContainsText(normal,p.Initials()) &&
+                color(Nodes<TextBlock>(normal).Single(t=>t.Text==p.Name))!=gray,
+                "five-hour zero alone retains its warning, ordinary nickname and initials");
             p.Five=80;p.Week=0;
+            s.Active="";
+            foreach(bool dense in new[]{false,true}){
+                s.Options.Dense=dense;
+                var weekly=shell.TestProfileRow(p);
+                var name=Nodes<TextBlock>(weekly).Single(t=>t.Text==p.Name);
+                var zero=Nodes<TextBlock>(weekly).Single(t=>t.Text=="0%");
+                Check(name.Foreground==zero.Foreground && (SystemParameters.HighContrast || color(name)==gray) &&
+                    (string)name.ToolTip==p.Name,"inactive weekly nickname shares the zero tone and keeps its tooltip, dense="+dense);
+            }
+            s.Active=p.Id;
         }
         static void WeeklyAvatarChecks(string dir){
             var db=new Store(dir,dir,true);

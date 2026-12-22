@@ -32,7 +32,7 @@ Real profiles require the Windows desktop version of Codex with its signed CLI a
 
 **Profiles with 0% left for the week** move to the bottom of the list, even when pinned, and disappear from the Codex overlay. The overlay hides when every profile is out of weekly quota. Shortcut numbers stay the same.
 
-When weekly quota runs out, zero values and the warning turn gray and the avatar becomes monochrome. On dark backgrounds, hovering over the row or using Tab to focus its controls brightens the text. A five-hour limit alone keeps its red warning.
+When weekly quota runs out, the profile name, zero values and warning turn gray and the avatar becomes monochrome. On dark backgrounds, hovering over the row or using Tab to focus its controls brightens the text. A five-hour limit alone keeps its red warning.
 
 If **Progress theme** is off or you haven't chosen a path yet, a sleeping crescent moon replaces the initials. With **Progress theme** on, the avatar shows a sleeping devil or angel to match your path. Hover over the avatar to see the reset time when available. Once Codex reports a positive weekly balance, the initials and overlay entry return. Running out of five-hour quota alone leaves both in place.
 
