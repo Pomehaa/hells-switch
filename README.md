@@ -1,6 +1,6 @@
 # Hell’S Switch
 
-**[Download for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.4/Orbit.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.4) · [Инструкция на русском](README.ru.md)
+**[Download 1.9.6 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.6/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6) · [Инструкция на русском](README.ru.md)
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
@@ -14,18 +14,25 @@ The demo above shows why Studio is recommended. Its lower remaining limit is 86%
 
 ## First run
 
-1. **Download `Orbit.exe`** from the release. Save it in a folder you want to keep. This is a standalone, unsigned Windows x64 app. You can [verify the file or build it locally](docs/BUILD.md).
-2. **Try the demo** without connecting an account. Open PowerShell in that folder and run `.\Orbit.exe --demo`. Select a sample profile to see how the interface works. Quit the demo when you are ready.
-3. **Save your first profile.** Sign in to Codex Desktop. Quit any other account switcher from the system tray, launch `Orbit.exe` normally and click **Save current**. If you haven't signed in yet, choose **Sign in with browser**.
+> [!IMPORTANT]
+> **Upgrading from Orbit.exe?** Choose **Quit** in the old app’s tray menu. Save `HellsSwitch.exe` in your usual folder and update shortcuts to point to it. Your profiles and settings stay in place. If **Start with Windows** was enabled, turn it off and back on in the new app to update the startup path.
+
+1. **Download `HellsSwitch.exe`** from the release. Save it in a folder you want to keep. This is a standalone, unsigned Windows x64 app. [Check the file and read the security note](docs/BUILD.md) before running it.
+2. **Try the demo** without connecting an account. Open PowerShell in that folder and run `.\HellsSwitch.exe --demo`. Select a sample profile to see how the interface works. Quit the demo when you are ready.
+3. **Save your first profile.** Sign in to Codex Desktop. Quit any other account switcher from the system tray, launch `HellsSwitch.exe` normally and click **Save current**. If you haven't signed in yet, choose **Sign in with browser**.
 4. **Add another profile.** Click **Add** and complete sign-in in your browser. The current profile stays active until you switch.
 5. **Finish running tasks** before clicking **Select** or **Switch**. Confirm and wait for Codex to reopen. Use **Switch back** to return to the previous profile.
 
 > [!IMPORTANT]
-> Switching restarts Codex Desktop. Local history is shared between profiles. Version 1.9.4 leaves switching to you, including when a limit reaches zero. Interrupted tasks do not resume automatically.
+> Switching restarts Codex Desktop. Local history is shared between profiles. Switching remains manual even when a limit reaches zero. Interrupted tasks do not resume automatically.
 
 Real profiles require the Windows desktop version of Codex with its signed CLI and file-based sign-in. Hell’S Switch is an independent project. It is not affiliated with OpenAI.
 
 ## Daily use
+
+**Profiles with 0% left for the week** move to the bottom of the list, even when pinned, and disappear from the Codex overlay. The overlay hides when every profile is out of weekly quota. Shortcut numbers stay the same.
+
+A sleeping devil or angel replaces the initials. If you haven't chosen a path yet, you'll see a sleeping crescent moon. Hover over the avatar to see the reset time when available. Once Codex reports a positive weekly balance, the initials and overlay entry return. Running out of five-hour quota alone leaves both in place.
 
 | Action | Where to find it |
 | --- | --- |
@@ -51,7 +58,7 @@ Select an unlocked form to change your look. **Progress theme** follows the sele
 - **Saved** or **Sign-in unconfirmed** means the displayed limits may be old. Use **··· → Diagnostics** and check again. A percentage that stays at 100% after a small request is inconclusive.
 - **Sign in again** means the sign-in needs attention. Sign in through Codex, then use **Settings → Current Codex sign-in → Save current** or **Save current** on the Profiles page when shown.
 - **CLI missing** — open or update Codex Desktop, then use **Settings → Local data → Check CLI**. The app expects the signed CLI supplied with Codex.
-- **Update** — quit the switcher from its tray menu, replace `Orbit.exe` in the same folder and launch it again.
+- **Update** — quit the switcher from its tray menu, replace `HellsSwitch.exe` in the same folder and launch it again.
 
 ## Local data
 

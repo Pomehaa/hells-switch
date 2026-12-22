@@ -20,7 +20,7 @@ using Path=System.IO.Path;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle(Orbit.Art.Product+" • Codex profiles")]
 [assembly:AssemblyProduct(Orbit.Art.Product)]
-[assembly:AssemblyVersion("1.9.4.0")]
+[assembly:AssemblyVersion("1.9.6.0")]
 namespace Orbit {
     public sealed class ScrollTrack:System.Windows.Controls.Primitives.Track {
         public ScrollTrack(){

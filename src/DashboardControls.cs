@@ -22,7 +22,7 @@ namespace Orbit {
             if(busy || !S.Profiles.Contains(profile))return;
             profile.Pinned=!profile.Pinned;
             try{db.Save();}catch{profile.Pinned=!profile.Pinned;throw;}
-            scroll=profile.Pinned?0:view.VerticalOffset;
+            scroll=profile.Pinned && !ProfileDisplay.WeeklyExhausted(profile)?0:view.VerticalOffset;
             Draw();
         }
         Button PinButton(Profile profile){
@@ -90,7 +90,8 @@ namespace Orbit {
             button=Btn("",()=>{
                 if(sortMenu!=null)sortMenu.IsOpen=false;
                 sortMenu=MakeSortMenu(button);sortMenu.IsOpen=true;
-            },3,"",28,Lang.T("Сортировка · ")+Lang.T(ProfileDisplay.OrderHints[i]));
+            },3,"",28,Lang.T("Сортировка · ")+Lang.T(ProfileDisplay.OrderHints[i])+"\n"+
+                Lang.T("Профили с остатком 0% за 7 дней уходят в конец списка и скрываются с панели."));
             button.HorizontalAlignment=HorizontalAlignment.Right;
             button.Padding=new Thickness(8,0,2,0);
             AutomationProperties.SetName(button,Lang.T("Сортировка · ")+label);

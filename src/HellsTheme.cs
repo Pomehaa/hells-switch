@@ -168,6 +168,16 @@ namespace Orbit {
         FrameworkElement Initial(Profile p,bool current){
             int size=O.Dense?34:43;
             var disk=new Grid{Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center};
+            if(ProfileDisplay.WeeklyExhausted(p)){
+                disk.Background=Brushes.Transparent;
+                if(current)Put(disk,new Ellipse{Stroke=PrintAccent,StrokeThickness=2,Margin=new Thickness(-2)});
+                var badge=Put(disk,EvolutionArt.Icon(BranchChosen?Ornament.SleepingAvatar:Ornament.SleepingMoon,
+                    BranchChosen && AngelTheme,size));
+                var hint=ProfileDisplay.WeeklyHint(p);
+                disk.ToolTip=hint;
+                System.Windows.Automation.AutomationProperties.SetName(badge,hint);
+                return disk;
+            }
             var tone=Valid(p.Color)?B(p.Color):ink;
             var fill=current?accent:Mix(surface,tone,Valid(p.Color)?.27:.088);
             Brush fg=current?onAccent:Ratio(fill,tone)>4.5?tone:Mix(ink,tone,.22);

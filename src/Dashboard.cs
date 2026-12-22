@@ -30,9 +30,24 @@ namespace Orbit {
             long b=ValidTime(p.WeekAt)&&p.WeekAt>now?p.WeekAt:long.MaxValue;
             return Math.Min(a,b);
         }
+        // A short-window reset, refresh error or partial reply must not undo a
+        // known weekly zero. A saved reading only applies to its original week.
+        internal static bool WeeklyExhausted(Profile p){
+            if(p.Week>=0)return p.Week==0;
+            var saved=p.LastWeek;
+            return saved!=null && saved.Known() && saved.Remaining==0 && saved.Reset>J.Now;
+        }
+        internal static string WeeklyHint(Profile p){
+            var hint=Lang.T("Исчерпан лимит на 7 дней");
+            long at=p.Week>=0?p.WeekAt:p.Reading(false).Reset,now=J.Now;
+            if(!ValidTime(at))return hint;
+            if(at<=now)return hint+"\n"+Lang.T("Сброс не проверен");
+            var when=ResetAt(at,now);
+            return hint+"\n"+Lang.T("Сброс по данным Codex — ")+(Lang.Russian?when.ToLowerInvariant():when);
+        }
         // Never reorder State.Profiles: the keyboard shortcuts use its original positions.
         internal static IEnumerable<Profile> Ordered(State state){
-            var rows=state.Profiles.OrderByDescending(p=>p.Pinned);
+            var rows=state.Profiles.OrderBy(WeeklyExhausted).ThenByDescending(p=>p.Pinned);
             var now=J.Now;
             switch(state.Options.Order){
                 case ProfileOrder.Remaining:
@@ -235,7 +250,7 @@ namespace Orbit {
                     return new Advice(Lang.T("Сравнение"),Lang.T("Жду свежих данных"),Lang.T("Проверка по расписанию"));
                 return new Advice(Lang.T("Сравнение"),Lang.T("Мало данных"),Lang.T("Обновите лимиты двух профилей"));
             }
-            var usable=valid.Where(p=>!p.Blocked && p.Score()>0).ToArray();
+            var usable=valid.Where(p=>!p.Blocked && p.Score()>0 && !WeeklyExhausted(p)).ToArray();
             if(usable.Length==0)return new Advice(Lang.T("Сравнение"),Lang.T("Нет доступных"),Lang.T("Проверьте статусы профилей"));
             if(usable.Any(p=>(p.Five<0)!=(usable[0].Five<0) || (p.Week<0)!=(usable[0].Week<0)))
                 return new Advice(Lang.T("Сравнение"),Lang.T("Неполные данные"),Lang.T("Наборы лимитов различаются"));

@@ -16,6 +16,7 @@ namespace Orbit {
         internal int TestWidth=1920;
         internal bool TestForeground=true;
         internal Window TestPanel {get{return overlay;}}
+        internal ContextMenu TestProfileMenu {get{return profileMenu;}}
         internal bool TestBusy {get{return busy;}}
         internal void InitPanelTest(){
             O.AutoPoll=false;O.AutoHeight=false;O.Notify=false;O.OffsetY=240;ready=true;
@@ -61,6 +62,9 @@ namespace Orbit {
         }
         internal void TestPin(Profile p){TogglePin(p);}
         internal void TestSort(ProfileOrder order){ChangeOrder(order);}
+        internal FrameworkElement TestAvatar(Profile p,bool current){
+            Theme();return Initial(p,current);
+        }
         internal bool TestMeter(Profile p,bool shortWindow){
             var meter=(StackPanel)Meter(p,shortWindow);
             var line=(Grid)meter.Children[0];
@@ -198,6 +202,126 @@ namespace Orbit {
                 }
             }finally{
                 Lang.Russian=true;w.Close();SynchronizationContext.SetSynchronizationContext(original);
+                if(File.Exists(db.Db))File.Delete(db.Db);
+            }
+        }
+        static void WeeklyOrderChecks(){
+            var s=new State();
+            var week=Sample("1","Alpha",97,0);
+            var shortOnly=Sample("2","Zulu",0,89);
+            var both=Sample("3","Bravo",0,0);
+            var ready=Sample("4","Gamma",35,1);
+            var unknown=Sample("5","Delta",-1,-1);
+            week.Pinned=ready.Pinned=true;
+            week.WeekAt=J.Now+15;
+            s.Profiles.AddRange(new[]{week,shortOnly,both,ready,unknown});
+            s.Active=week.Id;
+            foreach(ProfileOrder mode in Enum.GetValues(typeof(ProfileOrder))){
+                s.Options.Order=mode;
+                string order=Order(s);
+                Check(order[0]=='4' && order.EndsWith("13") && order.Length==5,
+                    "weekly zero below all other profiles, pins kept inside each group: "+mode);
+                Check(s.Active=="1" && String.Join("",s.Profiles.Select(p=>p.Id))=="12345",
+                    "weekly sorting preserves active profile and shortcut positions: "+mode);
+            }
+            s.Options.Order=ProfileOrder.Manual;
+            Check(Order(s)=="42513","five-hour zero and unknown usage stay in the normal group");
+            week.FiveAt=J.Now-1;week.Checked=J.Now-3600;week.Error=Health.LimitsDown;
+            Check(Order(s)=="42513","short reset, age and failed refresh cannot restore a weekly zero");
+            week.WeekAt=J.Now+86400;
+            week.Quota(J.Read("{\"rateLimits\":{\"primary\":{\"windowDurationMins\":300,\"usedPercent\":1}}}"));
+            Check(week.Week<0 && Order(s)=="42513" && s.Best()==ready,
+                "partial response keeps a known weekly zero out of recommendations");
+            week.LastWeek.Reset=J.Now-1;
+            Check(Order(s)=="14253" && week.Week==-1,"an expired saved week does not hide an unknown new week or create quota");
+            week.Quota(J.Read("{\"rateLimits\":{\"secondary\":{\"windowDurationMins\":10080,\"usedPercent\":100}}}"));
+            Check(Order(s)=="42513","weekly zero without a short window or reset date");
+            week.Quota(J.Read("{\"rateLimits\":{\"secondary\":{\"windowDurationMins\":10080,\"usedPercent\":99}}}"));
+            Check(Order(s)=="14253" && week.Pinned && s.Active=="1","a positive weekly reading restores the pinned position");
+        }
+        static void WeeklyAvatarChecks(string dir){
+            var db=new Store(dir,dir,true);
+            var s=db.S;
+            var p=Sample("sleep","Blue Star",80,0);p.Color="#459BCD";
+            s.Profiles.Add(p);s.Active=p.Id;
+            var shell=new Shell(db);
+            try{
+                foreach(bool dense in new[]{false,true})foreach(bool angel in new[]{false,true}){
+                    s.Character=new CharacterProgress{BranchChosen=true,Angel=angel,HellXP=2025,AngelXP=2025};
+                    s.Options.Dense=dense;s.Options.ProgressStyle=!dense;
+                    Lang.Russian=!angel;
+                    int size=dense?34:43;
+                    var disk=shell.TestAvatar(p,!dense);
+                    var badge=Nodes<Image>(disk).Single();
+                    var hint=AutomationProperties.GetName(badge);
+                    Check(disk.Width==size && disk.Height==size && badge.Width==size && Math.Abs(badge.Height-size)<.01 &&
+                        badge.Source==EvolutionArt.Icon(Ornament.SleepingAvatar,angel,size).Source &&
+                        !ContainsText(disk,p.Initials()) && hint==(string)disk.ToolTip &&
+                        hint.Contains(Lang.T("Исчерпан лимит на 7 дней")) &&
+                        hint.IndexOf(ProfileDisplay.ResetAt(p.WeekAt,J.Now),StringComparison.OrdinalIgnoreCase)>=0,
+                        "weekly avatar, dimensions and localized reset: angel="+angel+" dense="+dense);
+                }
+                s.Character=new CharacterProgress();Lang.Russian=true;
+                p.Five=0;p.WeekAt=0;
+                var neutral=shell.TestAvatar(p,false);
+                Check(Nodes<Image>(neutral).Single().Source==EvolutionArt.Icon(Ornament.SleepingMoon,false,34).Source &&
+                    (string)neutral.ToolTip==Lang.T("Исчерпан лимит на 7 дней"),"both limits exhausted before path selection, reset unknown");
+                p.WeekAt=J.Now-5;
+                Check(((string)shell.TestAvatar(p,false).ToolTip).Contains(Lang.T("Сброс не проверен")),
+                    "a past reset time does not promise a restored weekly limit");
+                p.LastWeek=new LimitReading(0,J.Now+86400,J.Now);p.Week=-1;
+                Check(Nodes<Image>(shell.TestAvatar(p,true)).Any(),"unexpired saved weekly zero retains the sleeping avatar");
+                p.LastWeek.Reset=J.Now-5;
+                Check(ContainsText(shell.TestAvatar(p,true),"BS"),"expired saved reading and unknown week keep initials");
+                p.Week=1;
+                Check(ContainsText(shell.TestAvatar(p,false),"BS") && p.Color=="#459BCD" && s.Active==p.Id,
+                    "weekly recovery restores the original avatar despite five-hour zero");
+            }finally{Lang.Russian=true;shell.Close();}
+        }
+        static void WeeklyPanelChecks(string dir){
+            var db=new Store(dir,dir);
+            var s=db.S;
+            var week=Sample("weekly","WeeklyOnly",87,0);
+            var five=Sample("short","ShortOnly",0,70);
+            var both=Sample("both","BothEmpty",0,0);
+            var available=Sample("ready","Available",100,1);
+            s.Profiles.AddRange(new[]{week,five,both,available});
+            s.Active=week.Id;week.Pinned=true;
+            var shell=new Shell(db){ShowInTaskbar=false,ShowActivated=false};
+            try{
+                shell.InitPanelTest();Flush(shell);
+                var panel=shell.TestPanel;
+                Check(panel.IsVisible && Buttons(panel).Count==4 && ContainsText(panel,five.Name) &&
+                    ContainsText(panel,available.Name) && !ContainsText(panel,week.Name) && !ContainsText(panel,both.Name),
+                    "wide overlay removes weekly zeros including the active pin but keeps short zeros");
+                foreach(bool russian in new[]{true,false}){
+                    Lang.Russian=russian;
+                    s.Options.Mode=2;shell.Draw();Flush(shell);
+                    var picker=Buttons(panel)[1];
+                    Check(Buttons(panel).Count==3 && ContainsText(panel,Lang.T("Профили")) &&
+                        !ContainsText(panel,week.Name) && picker.ToolTip==null && s.Active==week.Id,
+                        "compact overlay shows a neutral label without a hidden profile tooltip "+russian);
+                    Click(picker);Flush(shell);
+                    var menu=shell.TestProfileMenu;
+                    var items=menu.Items.Cast<MenuItem>().ToArray();
+                    Check(menu.IsOpen && items.Length==2 && items.All(x=>x.IsEnabled) &&
+                        items[0].Header.ToString().StartsWith(five.Name) && items[1].Header.ToString().StartsWith(available.Name),
+                        "compact picker removes exhausted accounts without disabling a replacement "+russian);
+                    available.Week=0;shell.Draw();Flush(shell);
+                    Check(!menu.IsOpen && panel.IsVisible,"a refresh retires the stale open picker "+russian);
+                    five.Week=0;shell.Draw();Flush(shell);
+                    Check(!panel.IsVisible && s.Options.Overlay && s.Profiles.Count==4 && s.Active==week.Id,
+                        "all exhausted hides the entire overlay without touching preferences or profiles "+russian);
+                    week.Week=1;shell.Draw();shell.TestTrack();Flush(shell);
+                    Check(panel.IsVisible && ContainsText(panel,week.Name) && Buttons(panel)[1].ToolTip!=null,
+                        "compact overlay returns with the actual active profile after weekly recovery "+russian);
+                    five.Week=70;available.Week=1;week.Week=0;
+                }
+                s.Options.Mode=0;week.Week=100;shell.Draw();Flush(shell);
+                Check(Buttons(panel).Count==5 && ContainsText(panel,week.Name) && !ContainsText(panel,both.Name),
+                    "wide overlay recovers visible profiles without a restart");
+            }finally{
+                Lang.Russian=true;shell.Close();
                 if(File.Exists(db.Db))File.Delete(db.Db);
             }
         }
@@ -488,6 +612,9 @@ namespace Orbit {
             }finally{Lang.Russian=true;w.Close();}
         }
         static void TrayWindowChecks(string dir){
+            Check(SingleInstance.IsSwitcherProcess("HellsSwitch") && SingleInstance.IsSwitcherProcess("HELLSSWITCH") &&
+                SingleInstance.IsSwitcherProcess("Orbit") && !SingleInstance.IsSwitcherProcess("HellsSwitchHelper") &&
+                !SingleInstance.IsSwitcherProcess("Orbit.Tests"),"recognize only current and legacy switcher process names");
             var db=new Store(dir,dir);
             Start.Mock(db);
             db.S.Options.Minimize=true;db.S.Options.Notify=false;db.S.Options.AutoPoll=false;
@@ -591,7 +718,8 @@ namespace Orbit {
                 Store.SecureDirectory(dir);
                 Audit(dir);
                 if(!args.Contains("--audit")){
-                    Model();Persistence(dir);IndicatorChecks();OverlayChecks(dir);TrayWindowChecks(dir);Layout(dir);BannerTests(dir);
+                    Model();WeeklyOrderChecks();WeeklyAvatarChecks(dir);Persistence(dir);IndicatorChecks();OverlayChecks(dir);WeeklyPanelChecks(dir);
+                    TrayWindowChecks(dir);Layout(dir);BannerTests(dir);
                 }
                 app.Shutdown();
                 Console.WriteLine("Passed "+passed);return 0;

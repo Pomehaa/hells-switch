@@ -156,6 +156,7 @@ namespace Orbit {
                 case "Сначала наибольший остаток по более низкому из известных лимитов.":return "Highest remaining percentage first, using the lower of the two known limits.";
                 case "Сначала ближайший предстоящий сброс любого из двух лимитов.":return "Earliest upcoming reset first, across both usage windows.";
                 case "По алфавиту от А до Я.":return "Alphabetical order from A to Z.";
+                case "Профили с остатком 0% за 7 дней уходят в конец списка и скрываются с панели.":return "Profiles with 0% left for the week move to the bottom of the list and disappear from the overlay.";
                 case "Время неизвестно":return "Time unknown";
                 case "Сброс не проверен":return "Reset not verified";
                 case "Сегодня":return "Today";

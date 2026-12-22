@@ -236,11 +236,13 @@ namespace Orbit {
             }
         }
         bool PanelAllowed(){
-            return O.Overlay && !other && (loginPanel!=null || ((!busy || polling) && S.Profiles.Count>0));
+            return O.Overlay && !other && (loginPanel!=null ||
+                ((!busy || polling) && S.Profiles.Any(p=>!ProfileDisplay.WeeklyExhausted(p))));
         }
         void RefreshPanel(){
             panelDirty=true;wideWidth=0;
-            if(profileMenu!=null && (busy || !PanelAllowed()))profileMenu.IsOpen=false;
+            // The picker belongs to the old layout and holds its old profile snapshot.
+            if(profileMenu!=null)profileMenu.IsOpen=false;
             if(overlay==null)return;
             if(!PanelAllowed()){overlay.Hide();overlay.Content=null;return;}
             if(overlay.IsVisible && !dragging)Track();
@@ -341,6 +343,10 @@ namespace Orbit {
             overlay.PreviewMouseLeftButtonUp+=delegate{if(dragging)overlay.ReleaseMouseCapture();};
             oh=new WindowInteropHelper(overlay).EnsureHandle();
         }
+        void SwitchFromPanel(Profile profile){
+            // A background poll can finish between a click and deferred input.
+            if(S.Profiles.Contains(profile) && !ProfileDisplay.WeeklyExhausted(profile))Switch(profile);
+        }
         Border PanelView(bool small,bool preview,TextBlock loginStatus=null){
             double scale=Math.Max(.75,Math.Min(1.45,O.Scale/100.0));
             var tools=Row();
@@ -353,9 +359,10 @@ namespace Orbit {
                 Start.Mock(sample);
                 profiles=sample.S;
             }
-            var active=profiles.Find(profiles.Active);
+            var visible=ProfileDisplay.Ordered(profiles).Where(p=>!ProfileDisplay.WeeklyExhausted(p)).ToArray();
+            var active=visible.FirstOrDefault(p=>p.Id==profiles.Active);
             bool locked=loginStatus!=null;
-            if(small && (profiles.Profiles.Count>0 || !locked)){
+            if(small && visible.Length>0){
                 string name=active==null?Lang.T("Профили"):active.Name;
                 var pick=Put(tools,Btn(name,delegate{},2,"",PanelButtonHeight));
                 if(active!=null)pick.ToolTip=Info(active);
@@ -368,9 +375,9 @@ namespace Orbit {
                 pick.Click+=delegate{
                     if(locked || (busy && !polling))return;
                     var menu=new ContextMenu{PlacementTarget=pick,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
-                    foreach(var p in ProfileDisplay.Ordered(S)){
+                    foreach(var p in visible){
                         var it=new MenuItem{Header=p.Name+"    "+ProfileDisplay.ShortUsage(p),IsEnabled=p!=active,ToolTip=Info(p)};
-                        it.Click+=delegate{RunSafe(()=>Switch(p));};menu.Items.Add(it);
+                        it.Click+=delegate{RunSafe(()=>SwitchFromPanel(p));};menu.Items.Add(it);
                     }
                     profileMenu=menu;
                     menu.Closed+=delegate{if(profileMenu==menu)profileMenu=null;};
@@ -378,8 +385,8 @@ namespace Orbit {
                 };
             }else{
 
-                foreach(var p in ProfileDisplay.Ordered(profiles)){
-                    var btn=Put(tools,Btn("",()=>Switch(p),p==active?2:3,"",PanelButtonHeight,Info(p)));
+                foreach(var p in visible){
+                    var btn=Put(tools,Btn("",()=>SwitchFromPanel(p),p==active?2:3,"",PanelButtonHeight,Info(p)));
                     btn.Padding=new Thickness(8*scale,0,8*scale,0);
                     int indicator=ProfileDisplay.OverlayRemaining(p);
                     var row=Row();

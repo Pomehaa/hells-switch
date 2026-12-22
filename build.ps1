@@ -83,7 +83,7 @@ if ($HealthChecks) {
     $flags += @('/define:TEST;UI','/target:exe','/main:Orbit.Tests',('/out:'+(Join-Path $env:TEMP 'Orbit.Tests.exe')))
     $files += 'Tests.cs'
 } else {
-    $target = Join-Path $OutputDirectory 'Orbit.exe'
+    $target = Join-Path $OutputDirectory 'HellsSwitch.exe'
     $flags += @('/target:winexe','/main:Orbit.Start',('/out:'+$target))
     if (Test-Path -LiteralPath 'Orbit.ico') { $flags += '/win32icon:Orbit.ico' }
 }

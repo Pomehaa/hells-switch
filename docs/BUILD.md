@@ -4,23 +4,30 @@
 
 ## Verify the Windows download / Проверка файла
 
-Download `Orbit.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.4). From their folder, run the following in PowerShell.
+Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6). From their folder, run the following in PowerShell.
 
-Скачайте `Orbit.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.4). Откройте PowerShell в папке с обоими файлами и выполните проверку.
+Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.6). Откройте PowerShell в папке с обоими файлами и выполните проверку.
 
 ```powershell
-$expected = ((Get-Content -LiteralPath .\SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
-$actual = (Get-FileHash -LiteralPath .\Orbit.exe -Algorithm SHA256).Hash
-if ($actual -ne $expected) { throw 'Checksum mismatch' }
+$entry = (Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim()
+if ($entry -notmatch '^([a-f0-9]{64})\s+HellsSwitch\.exe$') { throw 'Unexpected checksum file' }
+$expected = $Matches[1]
+$actual = (Get-FileHash -LiteralPath .\HellsSwitch.exe -Algorithm SHA256 -ErrorAction Stop).Hash
+if ($actual -ne $expected -or $actual -ne 'c13da6714a7b69c7d5eb59eb3a209b4d62297bbd13ce192fc69757ca061e9b43') { throw 'Checksum mismatch' }
 $actual
 ```
 
-**Orbit.exe · 1.9.4 · Windows x64**<br>
-`dbb355feaeaca833d274b725e23b35f5e4391f3fe30f283fed0ff54cb8dc6209`
+**HellsSwitch.exe · 1.9.6 · Windows x64**<br>
+`c13da6714a7b69c7d5eb59eb3a209b4d62297bbd13ce192fc69757ca061e9b43`
 
 This checks that the file matches the release. It does not authenticate the publisher. The executable is unsigned. Do not run it if the values differ.
 
 Сумма подтверждает совпадение файла с опубликованной сборкой. Цифровой подписи издателя нет. Если суммы отличаются, не запускайте файл.
+
+> [!WARNING]
+> A user reported that Microsoft Defender quarantined a file named `Orbit.exe`. Its version and hash are unknown. If your antivirus flags a download, leave it in quarantine and keep protection enabled.
+>
+> Один пользователь сообщил, что Microsoft Defender поместил файл `Orbit.exe` в карантин. Версия и контрольная сумма того файла неизвестны. Если антивирус обнаружил угрозу, оставьте файл в карантине и не отключайте защиту.
 
 ## Build from source / Сборка из исходников
 
@@ -30,12 +37,12 @@ Use Windows x64, PowerShell and .NET Framework 4.8 with WPF and its 64-bit C# co
 
 ```powershell
 .\build.ps1
-.\dist\Orbit.exe --demo
+.\dist\HellsSwitch.exe --demo
 ```
 
-Run `.\dist\Orbit.exe` without `--demo` to use real profiles. A fresh build has a new compiler timestamp and module ID, so the release checksum applies only to the published binary.
+Run `.\dist\HellsSwitch.exe` without `--demo` to use real profiles. A fresh build has a new compiler timestamp and module ID, so the release checksum applies only to the published binary.
 
-Для работы со своими профилями запустите `.\dist\Orbit.exe` без `--demo`. При сборке компилятор создаёт новую метку времени и идентификатор модуля, поэтому контрольная сумма релиза относится только к опубликованному файлу.
+Для работы со своими профилями запустите `.\dist\HellsSwitch.exe` без `--demo`. При сборке компилятор создаёт новую метку времени и идентификатор модуля, поэтому контрольная сумма релиза относится только к опубликованному файлу.
 
 ## Tests / Проверки
 

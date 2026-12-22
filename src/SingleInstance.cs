@@ -45,13 +45,18 @@ namespace Orbit {
                     if(pid==0||pid==here.Id)continue;
                     try{
                         using(var candidate=Process.GetProcessById((int)pid)){
-                            if(candidate.SessionId!=here.SessionId || !String.Equals(candidate.ProcessName,"Orbit",StringComparison.OrdinalIgnoreCase))continue;
+                            if(candidate.SessionId!=here.SessionId || !IsSwitcherProcess(candidate.ProcessName))continue;
                             if(candidate.MainModule.FileVersionInfo.ProductName==product)return hwnd;
                         }
                     }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
                 }
             }
             pid=0;return IntPtr.Zero;
+        }
+        // A second launch can encounter a pre-rename version that still owns the same store.
+        internal static bool IsSwitcherProcess(string name){
+            return String.Equals(name,"HellsSwitch",StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(name,"Orbit",StringComparison.OrdinalIgnoreCase);
         }
         internal static bool Reopen(bool demo){
             for(int i=0;i<20;i++){
