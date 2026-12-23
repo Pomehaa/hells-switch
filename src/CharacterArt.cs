@@ -148,7 +148,11 @@ namespace Orbit {
 
     sealed class CharacterPortrait:Image {
         readonly string key;
+        string motionKey;
         readonly BitmapSource still;
+        // Image.Source participates in measure. Keep the still for sizing and
+        // update just the retained drawing as each equal-aspect frame arrives.
+        readonly ImageDrawing picture=new ImageDrawing();
         readonly Stopwatch elapsed=new Stopwatch();
         readonly DispatcherTimer timer;
         BitmapSource[] frames;
@@ -157,8 +161,13 @@ namespace Orbit {
         bool failed;
         internal Action<int> FrameChanged;
         Action<BitmapSource> clipFloor;
+        protected override void OnRender(DrawingContext dc){
+            picture.Rect=new Rect(RenderSize);
+            dc.DrawDrawing(picture);
+        }
         internal void ShowFrame(BitmapSource value){
-            Source=value;
+            if(picture.ImageSource==value)return;
+            picture.ImageSource=value;
             if(clipFloor!=null)clipFloor(value);
         }
         // The airborne loops include a faint ground shadow near the bottom.
@@ -188,6 +197,7 @@ namespace Orbit {
             var frame=Volatile.Read(ref frames[index]);
             if(frame==null){elapsed.Stop();return;}
             elapsed.Start();
+            if(picture.ImageSource==frame)return;
             ShowFrame(frame);
             if(FrameChanged!=null)FrameChanged(index);
         }
@@ -197,11 +207,14 @@ namespace Orbit {
         }
         internal bool Running {get{return timer.IsEnabled;}}
 #if CHARACTER_CHECKS
+        internal ImageSource CurrentFrame {get{return picture.ImageSource;}}
         internal int DecodedFrameCount {get{return frames==null?0:Array.FindAll(frames,x=>x!=null).Length;}}
 #endif
-        internal CharacterPortrait(string resource,bool animate){
+        internal CharacterPortrait(string resource,bool animate,bool welcome=false){
             key=resource;
+            motionKey=welcome?"welcome."+resource:resource;
             Source=still=CharacterArt.Still(key,false);
+            picture.ImageSource=still;
             Stretch=Stretch.Uniform;
             IsHitTestVisible=false;
             RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
@@ -235,13 +248,13 @@ namespace Orbit {
         async void Playback(){
             if(!IsLoaded || !IsVisible || owner==null || owner.WindowState==WindowState.Minimized){Stop();return;}
             if(failed || request!=null || frames!=null)return;
-            var cached=CharacterArt.Cached(key);
+            var cached=CharacterArt.Cached(motionKey);
             if(cached!=null){Play(cached);return;}
             using(var pending=new CancellationTokenSource()){
                 request=pending;
                 BitmapSource[] result=null;
                 try{
-                    result=await Task.Run(()=>CharacterArt.Decode(key,pending.Token,partial=>{
+                    result=await Task.Run(()=>CharacterArt.Decode(motionKey,pending.Token,partial=>{
                         Dispatcher.BeginInvoke(new Action(delegate{if(request==pending)Play(partial);}));
                     }),pending.Token).ConfigureAwait(false);
                 }catch(OperationCanceledException){return;}
@@ -256,7 +269,14 @@ namespace Orbit {
                     await Dispatcher.InvokeAsync(delegate{
                         if(request!=pending)return;
                         request=null;
-                        if(result==null){failed=true;Stop();return;}
+                        if(result==null){
+                            // If the high-resolution WebP codec is unavailable, the
+                            // welcome scene can still play the standard PNG atlas.
+                            Stop();
+                            if(motionKey!=key){motionKey=key;Playback();}
+                            else failed=true;
+                            return;
+                        }
                         Play(result);
                     });
                 }catch(OperationCanceledException){} // Dispatcher shutdown

@@ -7,11 +7,12 @@ $art = Join-Path $Destination 'CharacterAssets'
 [void][IO.Directory]::CreateDirectory($art)
 $checksums = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'SHA256SUMS.txt')) {
-    if ($line -cnotmatch '^([a-f0-9]{64})  (collection|motion-0[1-5])\.zip$') { throw 'Invalid asset checksum entry.' }
+    if ($line -cnotmatch '^([a-f0-9]{64})  (collection|motion-0[1-5]|welcome)\.zip$') { throw 'Invalid asset checksum entry.' }
     $checksums[$Matches[2]] = $Matches[1]
 }
 $packs = @('collection')
 if ($WithMotion) { $packs += 1..5 | ForEach-Object { 'motion-0' + $_ } }
+if ($WithMotion) { $packs += 'welcome' }
 $seen = @{}
 foreach ($pack in $packs) {
     $file = Join-Path $PSScriptRoot ($pack + '.zip')
@@ -22,7 +23,7 @@ foreach ($pack in $packs) {
     try {
         foreach ($entry in $archive.Entries) {
             $name = $entry.FullName
-            if ($name -cnotmatch '^(stage-text\.json|(Borough|Ramparts|Firmament|inferno|heaven|HellFloor|AngelFloor)\.png|(hell|angel)(0[1-9]|10)(\.png|-atlas\.png|-idle\.webp))\z' -or
+            if ($name -cnotmatch '^(stage-text\.json|(Borough|Ramparts|Firmament|inferno|heaven|HellFloor|AngelFloor)\.png|(hell|angel)(0[1-9]|10)(\.png|-atlas\.png|-idle\.webp)|welcome\.(hell|angel)01-idle\.webp)\z' -or
                 $entry.Length -gt 32MB -or $seen.ContainsKey($name)) { throw "Invalid resource in $pack" }
             $seen[$name] = $true
             $path = Join-Path $art $name
@@ -33,7 +34,7 @@ foreach ($pack in $packs) {
         }
     } finally { $archive.Dispose() }
 }
-if ($seen.Count -ne (28 + 20 * [int]$WithMotion.IsPresent)) { throw 'Incomplete resource collection.' }
+if ($seen.Count -ne (28 + 22 * [int]$WithMotion.IsPresent)) { throw 'Incomplete resource collection.' }
 
 # Only whole, quoted catalog keys are substituted. Data cannot introduce delimiters or extra code.
 $catalog = Get-Content -LiteralPath (Join-Path $art 'stage-text.json') -Raw -Encoding UTF8 | ConvertFrom-Json

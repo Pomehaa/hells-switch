@@ -20,7 +20,7 @@ using Path=System.IO.Path;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle(Orbit.Art.Product+" • Codex profiles")]
 [assembly:AssemblyProduct(Orbit.Art.Product)]
-[assembly:AssemblyVersion("1.9.7.2")]
+[assembly:AssemblyVersion("1.9.8.1")]
 namespace Orbit {
     public sealed class ScrollTrack:System.Windows.Controls.Primitives.Track {
         public ScrollTrack(){
@@ -187,8 +187,8 @@ namespace Orbit {
                 DeferUsageRead();
                 if(e.Key==Key.Escape && busy && pending!=null){afterRead=null;pending.Cancel();}
                 else if(e.Key==Key.Escape && managingDirectory){e.Handled=true;Go(2);}
-                else if(e.Key==Key.F5){e.Handled=true;RunSafe(()=>RefreshAll(false));}
-                else if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control)RunSafe(()=>Go(2));
+                else if(e.Key==Key.F5){e.Handled=true;if(!NeedsSide)RunSafe(()=>RefreshAll(false));}
+                else if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control)RunLocal(()=>Navigate(2));
             };
         }
         static Thickness M(double x,double y=0,double r=0,double b=0){return new Thickness(x,y,r,b);}
@@ -247,8 +247,15 @@ namespace Orbit {
         FrameworkElement Logo(double size) {
             return Art.Mark(size,!IsDark);
         }
+        void Navigate(int page){
+            if(pathDialogOpen)return;
+            // A pending store action still follows the normal cancellation rules.
+            if(afterRead!=null){RunSafe(()=>Go(page));return;}
+            Go(page);
+        }
         void Go(int page){
-            if(busy)return;
+            if(busy && !polling)return;
+            if(page==3 && NeedsSide)page=0;
             scroll=managingDirectory && page==2?settingsOffset:0;
             managingDirectory=false;
             characterPreview=0;
@@ -311,6 +318,8 @@ namespace Orbit {
         async void Work(string progress,Func<CancellationToken,string> task,bool quiet=false,bool switching=false,bool adding=false,Action done=null) {
             if(busy || db.Demo)return;
             long previousCheck=FullCheckAt(S.Find(S.Active));
+            string activeBefore=S.Active,healthBefore=quiet?SettingsHealth():null;
+            bool otherBefore=other;
             switchPending=switching;
             if(!quiet)switchMessage="";
             string prior=status;
@@ -348,11 +357,16 @@ namespace Orbit {
                 nextCheck=DateTime.UtcNow.AddSeconds(quiet?2:4);
                 other=Windows.Other();
                 if(!quiet || !ResumeInput()){
-                    if(quiet && Page==3 && updateCharacterXP!=null && footerText!=null){
-                        // Keep the active animation and input focus across quota polls.
+                    // Keep the page, focus and scroll position when a poll only
+                    // changes data outside this view. The profile list shows quotas.
+                    bool keepPage=quiet && activeBefore==S.Active && otherBefore==other &&
+                        ((Page==3 && updateCharacterXP!=null) ||
+                         (themeStage==SelectedThemeStage && (Page==1 || (Page==2 && healthBefore==SettingsHealth()))));
+                    if(keepPage && footerText!=null){
                         footerText.Text=FooterNote();footerText.ToolTip=footerText.Text;
-                        if(ready)UpdateExtras();
-                        if(displayedXP!=S.Character.XP){
+                        RefreshHealthHint();
+                        if(ready){UpdateExtras();ScheduleHeight();}
+                        if(Page==3 && displayedXP!=S.Character.XP){
                             displayedXP=S.Character.XP;
                             updateCharacterXP();
                         }
@@ -363,6 +377,7 @@ namespace Orbit {
         }
         void SaveCurrent(){
             if(busy)return;
+            if(NeedsSide){Go(0);return;}
             if(db.Demo){Report(Lang.T("Демонстрация работает только с вымышленными профилями."));return;}
             Windows.CheckOther();other=false;db.Space();
             db.Recover();
@@ -371,6 +386,7 @@ namespace Orbit {
             Work(Lang.T("Обновляю данные сохранённого профиля…"),ct=>{ops.Refresh(p,ct,false);return Lang.T("Вход сохранён. Лимиты обновлены.");});
         }
         void NewLogin(){
+            if(NeedsSide){Go(0);return;}
             if(db.Demo){var p=new Profile{Name=Lang.T("Новый профиль"),Id=Guid.NewGuid().ToString(),Mail="demo@example.com"};S.Profiles.Add(p);Draw();Edit(p);return;}
             Work(Lang.T("Завершите вход в браузере. Для отмены нажмите Esc."),ct=>{
                 var p=ops.Add(ct);
@@ -410,6 +426,22 @@ namespace Orbit {
         string FooterNote(){
             return status!=""?status:db.Demo?Lang.T("Демонстрация   ·   Данные вымышлены"):conflicts!=""?conflicts:Lang.T("Локальное хранилище   ·   Защита Windows DPAPI");
         }
+        void MainTabs(Grid top){
+            var nav=Row();
+            Put(top,new Viewbox{Child=nav,StretchDirection=StretchDirection.DownOnly,Margin=M(8,0,8)},1);
+            string[] labels={Lang.T("Профили"),Lang.T("Оформление"),Lang.T("Настройки"),Lang.T("Персонаж")};
+            foreach(int i in new[]{0,3,1,2}){
+                int page=i;
+                var link=Btn(labels[i],()=>Navigate(page),3,"",43,local:true);link.Padding=new Thickness(1,0,1,0);
+                var txt=Text(labels[i],Evolved?16:14.5,Page==i?ink:muted,true);
+                if(Page==i)txt.FontWeight=FontWeights.ExtraBold;
+                link.Content=txt;
+                double gap=Evolved?15:12;
+                var item=Put(nav,new Grid{Height=47,Margin=M(gap,0,gap)});
+                Put(item,link);
+                if(Page==i){var sign=Put(item,Art.Stroke(Evolved?branchText:accent));sign.Margin=M(0,0,0,5);sign.VerticalAlignment=VerticalAlignment.Bottom;}
+            }
+        }
         public void Draw(){
             if(!busy && observedProfile!=S.Active)ObserveStartup();
             showCharacter=null;updateCharacterXP=null;
@@ -420,21 +452,10 @@ namespace Orbit {
             top.MouseLeftButtonDown+=delegate(object o,MouseButtonEventArgs e){if(e.ChangedButton==MouseButton.Left){if(e.ClickCount==2)Maximize();else if(e.LeftButton==MouseButtonState.Pressed)DragMove();}};
             var logo=Put(top,Row());
             BrandLockup(logo);
-            var nav=Row();
-            Put(top,new Viewbox{Child=nav,StretchDirection=StretchDirection.DownOnly,Margin=M(8,0,8)},1);
-            string[] labels={Lang.T("Профили"),Lang.T("Оформление"),Lang.T("Настройки"),Lang.T("Персонаж")};
-            foreach(int i in new[]{0,3,1,2}){
-                int page=i;
-                var link=Btn(labels[i],()=>Go(page),3,"",43);link.Padding=new Thickness(1,0,1,0);
-                var txt=Text(labels[i],Evolved?16:14.5,Page==i?ink:muted,true);
-                if(Page==i)txt.FontWeight=FontWeights.ExtraBold;
-                link.Content=txt;
-                double gap=Evolved?15:12;
-                var item=Put(nav,new Grid{Height=47,Margin=M(gap,0,gap)});
-                Put(item,link);
-                if(Page==i){var sign=Put(item,Art.Stroke(Evolved?branchText:accent));sign.Margin=M(0,0,0,5);sign.VerticalAlignment=VerticalAlignment.Bottom;}
-            }
+            bool welcome=Page==0 && NeedsSide;
+            if(!welcome)MainTabs(top);
             var sys=Put(top,Row(),2);
+            if(welcome)WelcomeLanguages(sys);
             if(Page==1)Put(sys,Modes()).Margin=M(0,0,16);
             Put(sys,new Border{Width=1,Height=20,Background=edge,Margin=M(0,0,11)});
             Put(sys,Btn("",()=>WindowState=WindowState.Minimized,3,"\uE921",32,Lang.T("Свернуть")));
@@ -442,15 +463,18 @@ namespace Orbit {
             Put(sys,Btn("",Close,3,"\uE8BB",32,O.Minimize?Lang.T("Свернуть в трей"):Lang.T("Закрыть")));
             var head=Box(top,Evolved?branchHeader:bg,0,0,themeStage>=7?branchLine:edge);
             head.BorderThickness=M(0,0,0,1);DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
+            healthShortcut=null;chatBadge=null;
+            if(welcome){
+                ShowBody(root,InitialPathGate(),false);
+                return;
+            }
             var foot=GridOf(0,-1,0);foot.Margin=new Thickness(36,0,24,0);foot.Height=Evolved?33:44;
-            // A local form change can redraw the character page during a quiet
-            // refresh. Its completion only updates the text, not the controls.
-            bool blockInput=busy && !(polling && Page==3);
+            // Navigation is local. Store mutations still go through RunSafe.
+            bool blockInput=busy && !polling;
             if(blockInput)Put(foot,new Border{Background=accent,Width=14,Height=3,Margin=M(0,0,9)});
             string note=FooterNote();
             var noteBlock=Put(foot,Text(note,Evolved?12:12.5,blockInput?PrintAccent:muted),1);noteBlock.ToolTip=note;
             footerText=noteBlock;
-            healthShortcut=null;chatBadge=null;
             if(blockInput)Put(foot,Btn(Lang.T("Отменить"),()=>pending.Cancel(),3,"",31),2);
             else {
                 var f=Put(foot,Row(),2);
@@ -478,10 +502,13 @@ namespace Orbit {
             if(Evolved && Page==0 && themeStage>=4)ground=Math.Max(0,ground-10);
             var body=new StackPanel{Margin=illustrated?M(40,0,40,ground):new Thickness(36,23,36,22),MaxWidth=1180,IsEnabled=!blockInput};
             if(Page==0)Profiles(body);else if(Page==1)Appearance(body);else if(Page==3)CharacterPage(body);else Preferences(body);
-            view=new ScrollViewer{Content=illustrated?IllustratedPage(body):body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
+            ShowBody(root,illustrated?IllustratedPage(body):body,true);
+        }
+        void ShowBody(DockPanel root,FrameworkElement page,bool scrollable){
+            view=new ScrollViewer{Content=page,VerticalScrollBarVisibility=scrollable?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=scrollable?PanningMode.VerticalOnly:PanningMode.None};
             root.Children.Add(view);Content=root;
-            SlimScroll(view);
-            if(scroll>0)view.ScrollToVerticalOffset(scroll);
+            if(scrollable)SlimScroll(view);
+            if(scrollable && scroll>0)view.ScrollToVerticalOffset(scroll);
             if(ready && !polling){UpdateExtras();ScheduleHeight();}
         }
         void SlimScroll(ScrollViewer viewer){

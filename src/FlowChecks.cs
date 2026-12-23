@@ -113,6 +113,25 @@ namespace Orbit {
                 Descendants<Button>(Paint(w)).All(b=>AutomationProperties.GetName(b)!="Отменить") &&
                 Descendants<Button>(Paint(w)).Single(b=>AutomationProperties.GetAutomationId(b)=="CharacterStage2").IsEnabled,
                 "the last selection commits without leaving a stale cancel action or frozen gallery");
+            foreach(int page in new[]{2,1}){
+                FrameworkElement opened=null;
+                using(var release=new ManualResetEventSlim(false)){
+                    w.testRefresh=profile=>{
+                        if(!release.Wait(TimeSpan.FromSeconds(5)))throw new TimeoutException();
+                        return "fixture navigation";
+                    };
+                    w.FlowBackground(a);
+                    try{
+                        var tab=Descendants<Button>(Paint(w)).Single(b=>AutomationProperties.GetName(b)==(page==2?"Настройки":"Оформление"));
+                        tab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        opened=Paint(w);
+                        Check(!w.FlowIdle && w.Page==page && Descendants<Button>(opened).All(b=>AutomationProperties.GetName(b)!="Отменить"),
+                            "tab opens while the background request is still waiting");
+                    }finally{release.Set();Drain(w);}
+                }
+                Check(opened==Paint(w) && Descendants<TextBlock>(opened).Any(t=>t.Text=="fixture navigation"),
+                    "quiet completion updates the status without rebuilding an unchanged tab");
+            }
         }
         [STAThread] static int Main(){
             string root=Path.Combine(Path.GetTempPath(),"manual-"+Guid.NewGuid().ToString("N"));

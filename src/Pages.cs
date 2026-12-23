@@ -291,6 +291,10 @@ namespace Orbit {
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button,selected?Lang.T("Выбрано"):"");
             }
         }
+        string SettingsHealth(){
+            var profile=S.Find(S.Active)??S.Profiles.FirstOrDefault();
+            return profile==null?"":profile.Name+"  ·  "+ProfileDisplay.AuthLabel(profile)+"  ·  "+ProfileDisplay.ModelLabel(profile);
+        }
         void Preferences(Panel body){
             if(managingDirectory){DrawDirectory(body);return;}
             PageTitle(body,Lang.T("Настройки"));
@@ -299,7 +303,7 @@ namespace Orbit {
             LanguageSetting(body);
             var inspected=S.Find(S.Active)??S.Profiles.FirstOrDefault();
             if(inspected!=null){
-                var health=Setting(body,Lang.T("Диагностика"),inspected.Name+"  ·  "+ProfileDisplay.AuthLabel(inspected)+"  ·  "+ProfileDisplay.ModelLabel(inspected));
+                var health=Setting(body,Lang.T("Диагностика"),SettingsHealth());
                 Put(health,Btn(Lang.T("Открыть журнал"),()=>OpenHealth(inspected)),1);
             }
             Section(body,Lang.T("Управление"));

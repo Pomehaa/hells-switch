@@ -159,7 +159,7 @@ namespace Orbit {
                     Item(menu,item.Name+"     "+ProfileDisplay.ShortUsage(item)+(item==p?Lang.T("   ·   Активен"):item==best?Lang.T("   ·   Рекомендован"):""),()=>Switch(item),item!=p&&!other);
                 }
                 menu.Items.Add(new Forms.ToolStripSeparator());
-                if(!other)Item(menu,Lang.T("Добавить профиль"),()=>{ShowMain();NewLogin();});
+                if(!other && !NeedsSide)Item(menu,Lang.T("Добавить профиль"),()=>{ShowMain();NewLogin();});
                 if(!other && S.Profiles.Count>0)Item(menu,Lang.T("Обновить лимиты"),()=>RefreshAll(false));
                 Item(menu,O.Overlay?Lang.T("Скрыть панель"):Lang.T("Показать панель"),()=>ChangeSettings(()=>O.Overlay=!O.Overlay));
                 Item(menu,Lang.T("Оформление"),()=>{ShowMain();Go(1);});
@@ -206,7 +206,7 @@ namespace Orbit {
                 var due=usageUpdates.Next(S,J.Now,other);
                 if(due!=null){RefreshAll(true,due);return;}
             }
-            if(now>=nextDraw){nextDraw=now.AddMinutes(1);if(Page==0){scroll=view.VerticalOffset;Draw();}else UpdateExtras();}
+            if(now>=nextDraw){nextDraw=now.AddMinutes(1);if(Page==0 && !NeedsSide){scroll=view.VerticalOffset;Draw();}else UpdateExtras();}
             Track();
         }
         // Build both layouts on the UI thread *before* Add starts modifying the list.

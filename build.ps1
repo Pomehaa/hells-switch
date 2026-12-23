@@ -36,6 +36,11 @@ foreach ($branch in 'hell','angel') {
         $name = $branch + $number
         $flags += "/resource:CharacterAssets\$name.png,Hells.Character.$name"
         if ($includeMotion) {
+            if ($index -eq 1) {
+                $welcomeSheet = "CharacterAssets\welcome.$name-idle.webp"
+                if (-not (Test-Path -LiteralPath $welcomeSheet -PathType Leaf)) { throw "Missing welcome animation $welcomeSheet" }
+                $flags += "/resource:$welcomeSheet,Hells.Motion.welcome.$name"
+            }
             $sheet = if ($index -le 3) { "CharacterAssets\$name-atlas.png" } else { "CharacterAssets\$name-idle.webp" }
             if (-not (Test-Path -LiteralPath $sheet -PathType Leaf)) { throw "Missing character animation $sheet" }
             $flags += "/resource:$sheet,Hells.Motion.$name"
@@ -55,7 +60,7 @@ if ($RebuildIcon) {
 }
 $files = @('Lang.cs','Core.cs','Windows.cs','Server.cs','Ui.cs','Pages.cs','Integration.cs','DirectoryView.cs','Brand.cs','HellsTheme.cs','ThemeModes.cs','SingleInstance.cs','Dashboard.cs','DashboardControls.cs','UsageUpdates.cs')
 $files += @('DesktopExit.cs','ShopBanner.cs','CharacterProgress.cs','CharacterArt.cs','CharacterPage.cs','CityScene.cs','Health.cs','CodexSignals.cs','HealthView.cs')
-$files += @('EvolutionArt.cs','EvolutionTheme.cs','EvolutionPage.cs')
+$files += @('EvolutionArt.cs','EvolutionTheme.cs','EvolutionPage.cs','Welcome.cs')
 if ($HealthChecks) {
     $flags += @('/define:HEALTH_CHECKS;TEST','/target:exe','/main:Orbit.HealthChecks',('/out:'+(Join-Path $env:TEMP 'Orbit.HealthChecks.exe')))
     $files += @('HealthChecks.cs','Tests.cs')

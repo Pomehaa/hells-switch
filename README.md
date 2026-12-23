@@ -1,6 +1,6 @@
 # Hell’S Switch
 
-**[Download 1.9.7 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.7/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7) · [Инструкция на русском](README.ru.md)
+**[Download 1.9.8 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.8/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8) · [Инструкция на русском](README.ru.md)
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
@@ -19,9 +19,10 @@ The demo above shows why Studio is recommended. Its lower remaining limit is 86%
 
 1. **Download `HellsSwitch.exe`** from the release. Save it in a folder you want to keep. This is a standalone, unsigned Windows x64 app. [Check the file and read the security note](docs/BUILD.md) before running it.
 2. **Try the demo** without connecting an account. Open PowerShell in that folder and run `.\HellsSwitch.exe --demo`. Select a sample profile to see how the interface works. Quit the demo when you are ready.
-3. **Save your first profile.** Sign in to Codex Desktop. Quit any other account switcher from the system tray, launch `HellsSwitch.exe` normally and click **Save current**. If you haven't signed in yet, choose **Sign in with browser**.
-4. **Add another profile.** Click **Add** and complete sign-in in your browser. The current profile stays active until you switch.
-5. **Finish running tasks** before clicking **Select** or **Switch**. Confirm and wait for Codex to reopen. Use **Switch back** to return to the previous profile.
+3. **Choose a side first.** On the first launch, pick the Infernal or Angel path. This only selects the starting character theme. Existing installations with a saved path go straight to profiles.
+4. **Save your first profile.** Sign in to Codex Desktop. Quit any other account switcher from the system tray, launch `HellsSwitch.exe` normally and click **Save current**. If you haven't signed in yet, choose **Sign in with browser**.
+5. **Add another profile.** Click **Add** and complete sign-in in your browser. The current profile stays active until you switch.
+6. **Finish running tasks** before clicking **Select** or **Switch**. Confirm and wait for Codex to reopen. Use **Switch back** to return to the previous profile.
 
 > [!IMPORTANT]
 > Switching restarts Codex Desktop. Local history is shared between profiles. Switching remains manual even when a limit reaches zero. Interrupted tasks do not resume automatically.

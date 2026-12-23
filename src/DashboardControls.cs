@@ -114,7 +114,8 @@ namespace Orbit {
         void ScheduleHeight(){
             if(!O.AutoHeight){fittedLayout="";return;}
             if(busy || !IsVisible || WindowState!=WindowState.Normal)return;
-            string layout=Page==0?("profiles/"+S.Profiles.Count+"/"+O.Dense+"/"+other):"preferences";
+            bool welcome=Page==0 && NeedsSide;
+            string layout=welcome?"welcome":Page==0?("profiles/"+S.Profiles.Count+"/"+O.Dense+"/"+other):"preferences";
             if(Evolved)layout+="/evolution/"+(themeStage>=9?9:themeStage>=5?5:1);
             if(layout==fittedLayout)return;
             var current=view;
@@ -131,7 +132,7 @@ namespace Orbit {
                 var source=PresentationSource.FromVisual(this);
                 double scale=source==null?1:source.CompositionTarget.TransformToDevice.M22;
                 double available=work.Height/scale;
-                double height=ContentHeight(body.DesiredSize.Height,ActualHeight-current.ActualHeight,available,Page==0);
+                double height=ContentHeight(body.DesiredSize.Height,ActualHeight-current.ActualHeight,available,Page==0 && !welcome);
                 double y=fittedLayout==""?work.Top+(work.Height-height*scale)/2:rect.T;
                 y=Math.Max(work.Top+10*scale,Math.Min(y,work.Bottom-(height+10)*scale));
                 MinHeight=Math.Min(475,Math.Max(1,available-24));

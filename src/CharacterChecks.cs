@@ -458,9 +458,11 @@ namespace Orbit {
             try{
                 var portrait=Tree(w).OfType<CharacterPortrait>().Single();
                 PumpUntil(()=>portrait.Running);
-                var initial=portrait.Source;
-                PumpUntil(()=>portrait.Source!=initial);
-                Check(portrait.Running && portrait.Source!=initial,"active window plays frames");
+                var initial=portrait.CurrentFrame;
+                var sizingImage=portrait.Source;
+                PumpUntil(()=>portrait.CurrentFrame!=initial);
+                Check(portrait.Running && portrait.CurrentFrame!=initial,"active window plays frames");
+                Check(portrait.Source==sizingImage && portrait.IsMeasureValid,"playback keeps the portrait's sizing image stable");
                 w.Hide();PumpUntil(()=>!portrait.Running);
                 Check(!portrait.Running,"hidden window stops playback");
                 w.Show();PumpUntil(()=>portrait.Running);
@@ -585,8 +587,8 @@ namespace Orbit {
                 Click(w,Lang.T("Персонаж"));w.UpdateLayout();
                 var again=Tree(w).OfType<CharacterPortrait>().Single();
                 PumpUntil(()=>again.Running);
-                var first=again.Source;PumpUntil(()=>again.Source!=first);
-                Check(again.Running && again.Source!=first,"returning to a reclaimed animation starts playback again");
+                var first=again.CurrentFrame;PumpUntil(()=>again.CurrentFrame!=first);
+                Check(again.Running && again.CurrentFrame!=first,"returning to a reclaimed animation starts playback again");
                 Click(w,"ProgressStyle");PumpFor(120);
                 Check(db.S.Options.ProgressStyle && !again.Running && Tree(w).OfType<CharacterPortrait>().Count()==1,
                     "enabling decoration replaces the ordinary player only once");

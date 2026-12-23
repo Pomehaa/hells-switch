@@ -11,6 +11,7 @@ using System.Windows.Media;
 namespace Orbit {
     sealed partial class Shell {
         internal int RenderedStage {get{return themeStage;}}
+        internal int EarnedStage {get{return S.Character.Stage;}}
         internal void RefreshCharacterPreview(){updateCharacterXP();}
         internal void ShowLayoutNotice(string message){switchMessage=message;Draw();}
     }
@@ -58,14 +59,14 @@ namespace Orbit {
             data.Options.AnimateCharacter=false;
             var shell=new Shell(sample);
             try{
-                foreach(bool effects in new[]{true,false})foreach(int earned in new[]{1,3,4,8,9,10}){
+                foreach(bool effects in new[]{true,false})foreach(int earned in new[]{1,2,3,4,8,9,10}){
                     data.Character=new CharacterProgress{PendingXP=CharacterProgress.Threshold(earned)}.Choose(false);
                     data.Options.ProgressStyle=effects;data.Options.CharacterForm=0;
                     data.LastWeeklyBannerAt=0;shell.Draw();
                     bool available=ElementOrNull(Render(shell,1060),"SellerBanner")!=null;
                     data.LastWeeklyBannerAt=now;shell.Draw();
                     bool recent=ElementOrNull(Render(shell,1060),"SellerBanner")!=null;
-                    Check(available==(!effects || earned>=4) && recent==(available && earned<9),
+                    Check(available==(earned>=3) && recent==(available && earned<9),
                         "ad eligibility and cooldown at stage "+earned+" effects="+effects);
                 }
                 data.Options.ProgressStyle=true;data.Options.CharacterForm=5;shell.Draw();
@@ -153,9 +154,10 @@ namespace Orbit {
             try{
                 for(int i=0;i<windows.Length;i++){
                     var db=new Store(dir,dir,true);Start.Mock(db);
-                    db.S.Character=new CharacterProgress{PendingXP=CharacterProgress.Threshold(8)}.Choose(false);
+                    int level=i<2?3:8;
+                    db.S.Character=new CharacterProgress{PendingXP=CharacterProgress.Threshold(level)}.Choose(i==1);
                     db.S.Options.ProgressStyle=i%2==1;
-                    db.S.Options.CharacterForm=8;
+                    db.S.Options.CharacterForm=level;
                     db.S.Options.AnimateCharacter=false;
                     db.S.Options.AutoHeight=false;
                     var w=windows[i]=new Shell(db){Width=1060,Height=740,ShowInTaskbar=false,ShowActivated=false,TestBannerMotion=i<2,
@@ -248,7 +250,7 @@ namespace Orbit {
             var coins=Tree(root).OfType<TextBlock>().Where(t=>roman.Contains(t.Text)).ToArray();
             Check(shell.RenderedStage==stage && ground==(stage>=9) &&
                 (shell.Page==3?coins.Length==0:coins.Length==1 && coins[0].Text==roman[stage-1]) &&
-                (ElementOrNull(root,"SellerBanner")!=null)==(shell.Page==0 && stage>=4),
+                (ElementOrNull(root,"SellerBanner")!=null)==(shell.Page==0 && shell.EarnedStage>=3),
                 note+" · page "+shell.Page+", expected "+stage+", rendered "+shell.RenderedStage+", ground="+ground);
         }
         static string[] Commands(FrameworkElement root){
@@ -480,7 +482,7 @@ namespace Orbit {
                         var panel=Tree(root).OfType<ScrollViewer>().Single();
                         Console.WriteLine("{0} {1}: actor {2} banner {3} refresh {4} scroll {5}",
                             key,n,Area(mascot,root),banner==null?"hidden":Area(banner,root).ToString(),Area(refresh,root),panel.ScrollableHeight);
-                        Check((n<4?banner==null:banner!=null) &&
+                        Check((n<3?banner==null:banner!=null) &&
                             Math.Abs(Area(mascot,root).Left+mascot.ActualWidth*.5-540)<8 && panel.ScrollableHeight<=1 &&
                             Tree(root).OfType<TickMeter>().Count()==6 && Tree(root).OfType<EvolutionLandscape>().Count()==1,
                             key+" "+n+" uses the ad gate and keeps live stats");
@@ -495,7 +497,7 @@ namespace Orbit {
                                 Area(banner,root).Right+4<=Area(refresh,root).Left,
                                 key+" "+n+" narrow banner fits between the character and the controls");
                         else Check(!Tree(root).OfType<FrameworkElement>().Any(x=>AutomationProperties.GetAutomationId(x)=="SellerBanner"),
-                            key+" "+n+" keeps the banner out before stage four");
+                            key+" "+n+" keeps the banner out before stage three");
                         if(n!=10 && n!=6)continue;
                         shell.Page=3;shell.Draw();
                         root=Render(shell,1080,Path.Combine(dir,key+"-character-"+n+".png"));

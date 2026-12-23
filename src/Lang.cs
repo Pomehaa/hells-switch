@@ -514,6 +514,12 @@ namespace Orbit {
                 case "Скрытая стадия":return "Hidden stage";
                 case "Ветка уже выбрана.":return "A path has already been chosen.";
                 case "Выберите ветку":return "Choose a path";
+                case "Выберите сторону":return "Choose your side";
+                case "или":return "or";
+                case "Адская сторона":return "Infernal side";
+                case "Райская сторона":return "Heavenly side";
+                case "Сменить сторону можно на 10-й стадии.":return "You can switch sides at stage 10.";
+                case "Сторона определяет персонажа и оформление.":return "Your side sets your character and theme.";
                 case "Сменить ветку можно на 10-й стадии.":return "You can change paths at stage 10.";
                 case "Персонаж уже изменился.":return "The character has already changed.";
                 case "Сменить ветку":return "Change path";

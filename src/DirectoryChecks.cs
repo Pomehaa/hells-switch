@@ -73,6 +73,10 @@ namespace Orbit {
             var button=Buttons(root).Single(b=>AutomationProperties.GetName(b)==name);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
+        static void ClickId(Shell shell,string id){
+            var button=Buttons((FrameworkElement)shell.Content).Single(b=>AutomationProperties.GetAutomationId(b)==id);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
         static bool HasButton(Shell shell,string name){
             return Buttons((FrameworkElement)shell.Content).Any(b=>AutomationProperties.GetName(b)==name);
         }
@@ -143,8 +147,14 @@ namespace Orbit {
                 var shell=new Shell(store);
                 shell.TestHome();
                 Check(shell.TestRows.Length==0 && HomeIsClean(shell) &&
-                    HasButton(shell,"Сохранить текущий") && HasButton(shell,"Войти в браузере"),
-                    "empty home shows onboarding without loading the old address book");
+                    !HasButton(shell,"Сохранить текущий") && !HasButton(shell,"Войти в браузере") &&
+                    Labels((FrameworkElement)shell.Content).Contains("Выберите сторону"),
+                    "empty home asks for a side before sign-in without loading the old address book");
+                ClickId(shell,"InitialPathHell");
+                ClickId(shell,"ConfirmInitialPath");
+                Shell.LayoutTest((FrameworkElement)shell.Content);
+                Check(HasButton(shell,"Сохранить текущий") && HasButton(shell,"Войти в браузере"),
+                    "choosing a side reveals the sign-in actions");
                 Click((FrameworkElement)shell.Content,"Настройки");
                 Shell.LayoutTest((FrameworkElement)shell.Content);
                 Check(shell.TestRows.Length==0 && HasButton(shell,"Открыть список") && !HasButton(shell,all),

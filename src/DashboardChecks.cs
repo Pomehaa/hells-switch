@@ -620,6 +620,16 @@ namespace Orbit {
             w.OpenShop=links.Add;
             try{
                 w.Show();Flush(w);
+                Check(!Buttons((FrameworkElement)w.Content).Any(x=>AutomationProperties.GetAutomationId(x)=="SellerBanner"),
+                    "new users do not see the seller before stage three");
+                db.S.Options.ProgressStyle=false;
+                db.S.Character=new CharacterProgress{PendingXP=CharacterProgress.Threshold(3)-1}.Choose(false);
+                w.Draw();Flush(w);
+                Check(!Buttons((FrameworkElement)w.Content).Any(x=>x.Content is ShopBanner),
+                    "no seller at the last point of stage two in a standard theme");
+                db.S.Character.HellXP++;w.Draw();Flush(w);
+                Check(Buttons((FrameworkElement)w.Content).Any(x=>AutomationProperties.GetAutomationId(x)=="SellerBanner"),
+                    "seller appears from stage three");
                 HuntChecks();
                 var art=BannerSource.Russian.Value;
                 Check(art.Seconds==4.8 && art.Clips.Count==7 && art.Sample("float",18).X==-9 &&
@@ -728,6 +738,78 @@ namespace Orbit {
                 if(File.Exists(db.Db))File.Delete(db.Db);
             }
         }
+        static bool SideHit(FrameworkElement root,Button expected,double x,double y){
+            var point=new Point(root.ActualWidth*x,root.ActualHeight*y);
+            for(var hit=root.InputHitTest(point) as DependencyObject;hit!=null;hit=VisualTreeHelper.GetParent(hit))
+                if(hit==expected)return true;
+            return false;
+        }
+        static void InitialPathChecks(string dir){
+            foreach(bool angel in new[]{false,true}){
+                var db=new Store(dir,dir);
+                var state=db.S;
+                state.Options.Hotkeys=state.Options.Overlay=state.Options.Notify=state.Options.AutoPoll=false;
+                state.Options.AnimateCharacter=state.Options.AutoHeight=false;
+                state.Options.Language=angel?"en":"ru";Lang.Apply(state.Options);
+                if(angel){state.Options.ProgressStyle=false;state.Character.PendingXP=38;}
+                var shell=new Shell(db){Width=angel?830:1060,Height=angel?475:740,ShowInTaskbar=false,ShowActivated=false,
+                    Left=-11000,Top=-11000,WindowStartupLocation=WindowStartupLocation.Manual};
+                try{
+                    shell.Show();Flush(shell);
+                    var root=(FrameworkElement)shell.Content;
+                    var confirm=Buttons(root).Single(x=>AutomationProperties.GetAutomationId(x)=="ConfirmInitialPath");
+                    Check(ContainsText(root,Lang.T("Выберите сторону")) && !confirm.IsEnabled &&
+                        !Find(shell,Lang.T("Сохранить текущий")).Any() && !Find(shell,Lang.T("Войти в браузере")).Any() &&
+                        !Buttons(root).Any(x=>x.Content is ShopBanner),"side required before adding the first profile "+angel);
+                    var hell=Buttons(root).Single(x=>AutomationProperties.GetAutomationId(x)=="InitialPathHell");
+                    var sky=Buttons(root).Single(x=>AutomationProperties.GetAutomationId(x)=="InitialPathAngel");
+                    Check(ContainsText(root,Lang.T("Адская сторона")) && ContainsText(root,Lang.T("Райская сторона")) &&
+                        shell.Overflow<1 && SideHit(root,hell,.25,.5) && SideHit(root,sky,.75,.5) &&
+                        SideHit(root,hell,.25,.78) && SideHit(root,sky,.75,.78),"artwork and captions are clickable without scrolling "+angel);
+                    var area=Bounds(hell,root);
+                    Check(SideHit(root,hell,.501,(area.Top+area.Height*.31)/root.ActualHeight) &&
+                        SideHit(root,sky,.499,(area.Top+area.Height*.69)/root.ActualHeight),
+                        "points just across the center follow the angled ink line "+angel);
+                    Click(confirm);Flush(shell);
+                    Check(!state.Character.BranchChosen && !File.Exists(db.Db),"no implicit side before selection "+angel);
+                    var choice=angel?sky:hell;
+                    var other=angel?hell:sky;
+                    Click(other);Click(choice);Flush(shell);
+                    Check(confirm.IsEnabled && root==shell.Content && !File.Exists(db.Db) &&
+                        AutomationProperties.GetItemStatus(choice)==Lang.T("Выбрано") &&
+                        AutomationProperties.GetItemStatus(other)=="" && !state.Character.BranchChosen,
+                        "selection can change without redrawing or saving "+angel);
+                    Click(Find(shell,angel?"Русский":"English").Single());Flush(shell);
+                    Check(Lang.Russian==angel && !new Store(dir,dir).S.Character.BranchChosen &&
+                        ContainsText((FrameworkElement)shell.Content,Lang.T("Выберите сторону")) &&
+                        Buttons((FrameworkElement)shell.Content).Single(x=>AutomationProperties.GetAutomationId(x)=="ConfirmInitialPath").IsEnabled,
+                        "changing language keeps the preview without choosing "+angel);
+                    using(var guard=File.Open(db.Db,FileMode.Open,FileAccess.Read,FileShare.None)){
+                        Press(shell,"ConfirmInitialPath");Flush(shell);
+                        Check(!state.Character.BranchChosen && ContainsText((FrameworkElement)shell.Content,Lang.T("Выберите сторону")),
+                            "a failed save leaves the side unconfirmed "+angel);
+                    }
+                    Press(shell,"ConfirmInitialPath");Flush(shell);
+                    var saved=new Store(dir,dir);
+                    Check(saved.S.Character.BranchChosen && saved.S.Character.Angel==angel &&
+                        saved.S.Character.XP==(angel?38:0) && saved.S.Options.ProgressStyle==!angel &&
+                        !File.Exists(saved.Auth) && saved.S.Profiles.Count==0 && !shell.TestBusy &&
+                        Find(shell,Lang.T("Сохранить текущий")).Length==1 && Find(shell,Lang.T("Войти в браузере")).Length==1 &&
+                        !Buttons((FrameworkElement)shell.Content).Any(x=>x.Content is ShopBanner),
+                        "confirmed side persists with XP and unlocks both sign-in actions only "+angel);
+                    var reopened=new Shell(saved);
+                    try{
+                        reopened.Draw();
+                        var next=LayoutRoot((FrameworkElement)reopened.Content);
+                        Check(!ContainsText(next,Lang.T("Выберите сторону")) && ContainsText(next,Lang.T("Добавьте первый профиль")),
+                            "restart before sign-in keeps the chosen side "+angel);
+                    }finally{reopened.Close();}
+                }finally{
+                    shell.QuitTestWindow();Lang.Russian=true;
+                    if(File.Exists(db.Db))File.Delete(db.Db);
+                }
+            }
+        }
         static void Layout(string dir){
             var db=new Store(dir,dir,true);
             Start.Mock(db);
@@ -751,7 +833,9 @@ namespace Orbit {
                 var tab=Find(shell,"Настройки").Single();
                 Check(tab.IsEnabled,"navigation stays enabled during scheduled reads");
                 Click(tab);
-                Check(shell.Page==0 && shell.EndTestRead(false) && shell.Page==2,"foreground navigation runs once after a canceled read");
+                Check(shell.Page==2 && Find(shell,"Отменить").Length==0,"settings opens immediately during scheduled reads");
+                Click(Find(shell,"Оформление").Single());
+                Check(shell.Page==1 && !shell.EndTestRead(false),"tab navigation leaves the scheduled read running");
                 shell.TestProfiles();Flush(shell);
                 shell.BeginTestRead();
                 Click(Find(shell,"Перейти").Single());
@@ -805,7 +889,7 @@ namespace Orbit {
                 Audit(dir);
                 if(!args.Contains("--audit")){
                     Model();WeeklyOrderChecks();WeeklyAvatarChecks(dir);Persistence(dir);IndicatorChecks();OverlayChecks(dir);WeeklyPanelChecks(dir);
-                    TrayWindowChecks(dir);Layout(dir);BannerTests(dir);
+                    TrayWindowChecks(dir);InitialPathChecks(dir);Layout(dir);BannerTests(dir);
                 }
                 app.Shutdown();
                 Console.WriteLine("Passed "+passed);return 0;

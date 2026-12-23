@@ -4,21 +4,21 @@
 
 ## Verify the Windows download / Проверка файла
 
-Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7). From their folder, run the following in PowerShell.
+Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8). From their folder, run the following in PowerShell.
 
-Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.7). Откройте PowerShell в папке с обоими файлами и выполните проверку.
+Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8). Откройте PowerShell в папке с обоими файлами и выполните проверку.
 
 ```powershell
 $entry = (Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim()
 if ($entry -notmatch '^([a-f0-9]{64})\s+HellsSwitch\.exe$') { throw 'Unexpected checksum file' }
 $expected = $Matches[1]
 $actual = (Get-FileHash -LiteralPath .\HellsSwitch.exe -Algorithm SHA256 -ErrorAction Stop).Hash
-if ($actual -ne $expected -or $actual -ne '09049601dd188b4816b08e01dd718337583a29ffff10c5a6ab3104adfcefd212') { throw 'Checksum mismatch' }
+if ($actual -ne $expected -or $actual -ne '6483e2822ee2a33f9c3ebd9efdbc6cff16f9d4110acbe49f54c40bf3d7c11abd') { throw 'Checksum mismatch' }
 $actual
 ```
 
-**HellsSwitch.exe · 1.9.7 · Windows x64**<br>
-`09049601dd188b4816b08e01dd718337583a29ffff10c5a6ab3104adfcefd212`
+**HellsSwitch.exe · 1.9.8 · Windows x64**<br>
+`6483e2822ee2a33f9c3ebd9efdbc6cff16f9d4110acbe49f54c40bf3d7c11abd`
 
 This checks that the file matches the release. It does not authenticate the publisher. The executable is unsigned. Do not run it if the values differ.
 
@@ -73,3 +73,7 @@ The first command runs seven test suites. The second includes them all, plus WPF
 The resource packs are ordinary ZIP files with media and translations. They keep surprises out of GitHub previews. The build expands them locally under `obj/`. Edit source code in `src/`.
 
 В архивах лежат изображения, анимации и переводы. На страницах GitHub они скрыты от случайного просмотра. Сборка распаковывает их в `obj/`. Изменения кода вносите в `src/`.
+
+## 1.9.8 performance check
+
+The 1.9.8 release keeps character animation enabled while updating a retained image drawing instead of replacing the measured image on every frame. Background quota checks leave an unchanged settings or appearance page in place and allow tab navigation while the request is pending. Run `test.ps1 -Full after a clean build to cover the animation and quiet-refresh checks.

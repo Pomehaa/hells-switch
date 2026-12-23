@@ -143,8 +143,8 @@ namespace Orbit {
             });
         }
         Button ShopLink(){
-            // Earlier costumes cannot turn the weekly cap back into a loop.
-            if(Evolved && themeStage<4)return null;
+            // Eligibility follows earned XP, independently of the equipped form or palette.
+            if(!BranchChosen || S.Character.Stage<3)return null;
             if(S.WeeklyBanner && !WeeklyShowing && !S.WeeklyBannerDue(J.Now))return null;
             var visual=new ShopBanner(Lang.Russian,Evolved?(AngelTheme?8:7):SelectedStyle,!Evolved && Valid(O.Accent)?Hex(accent):null,BannerMotion);
             var tip=Lang.T("Открыть @hell_seller_bot в Telegram");
