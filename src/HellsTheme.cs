@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -253,6 +254,46 @@ namespace Orbit {
             var menu=Put(row,Btn("",()=>Edit(p),3,"",32,Lang.T("Параметры профиля")),5);
             menu.Margin=M(2);menu.Content=Text("•••",12,muted,true);menu.Padding=new Thickness(1);
             Rule(host);
+        }
+        Button WeeklyExhaustedToggle(int count){
+            var title=Lang.T("Исчерпан лимит на 7 дней");
+            var action=Lang.T(showWeeklyExhausted?"Скрыть":"Показать");
+            var label=title+"  ·  "+count+"  ·  "+action;
+            var button=Btn("",delegate{
+                bool refocus=weeklyToggle!=null && weeklyToggle.IsKeyboardFocused;
+                showWeeklyExhausted=!showWeeklyExhausted;
+                RedrawInPlace();
+                if(refocus && weeklyToggle!=null)weeklyToggle.Focus();
+                if(showWeeklyExhausted && weeklyToggle!=null){
+                    // If the header sits at the viewport edge, reveal the first row as well.
+                    var anchor=weeklyToggle;
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>{
+                        if(anchor!=weeklyToggle || !anchor.IsVisible || !showWeeklyExhausted || Page!=0)return;
+                        var parent=anchor.Parent as Panel;
+                        int index=parent==null?-1:parent.Children.IndexOf(anchor);
+                        if(index>=0 && index+1<parent.Children.Count){
+                            var first=parent.Children[index+1] as FrameworkElement;
+                            if(first!=null)first.BringIntoView();
+                        }
+                    }));
+                }
+            },3,"",O.Dense?36:44,label,local:true);
+            button.Template=ButtonStyle(wide:true);
+            button.Margin=M(Evolved?5:0,O.Dense?8:12,Evolved?5:0,2);
+            button.Background=Mix(bg,ink,.055);
+            button.Padding=new Thickness(12,0,14,0);
+            var row=GridOf(0,0,0,-1,0,0);
+            Put(row,EvolutionArt.Icon(Ornament.SleepingMoon,false,O.Dense?22:26)).Margin=M(0,0,10);
+            Put(row,Text(title,13.5,ink,true),1);
+            var number=Put(row,Box(Text(count.ToString(),12,ink,true),Mix(bg,ink,.12),9),2);
+            number.Padding=new Thickness(8,1,8,1);
+            number.Margin=M(9);number.VerticalAlignment=VerticalAlignment.Center;
+            Put(row,Text(action,13,muted,true),4);
+            Put(row,IconText(showWeeklyExhausted?"\uE70E":"\uE70D",muted,12),5).Margin=M(9);
+            button.Content=row;
+            AutomationProperties.SetAutomationId(button,"WeeklyExhaustedToggle");
+            AutomationProperties.SetItemStatus(button,showWeeklyExhausted?Lang.T("Развёрнуто"):Lang.T("Свёрнуто"));
+            return button;
         }
         void Footnote(Panel body){
             var bottom=Put(body,GridOf(-1,0));bottom.Margin=M(0,16,0,4);

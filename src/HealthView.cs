@@ -70,9 +70,11 @@ namespace Orbit {
                 hint+="\n"+UsageLine(data)+"\n"+ContextLine(data);
                 if(warning!=null){
                     attention=true;
-                    badge=Lang.T(warning.Stage==ChatStage.Failed?"Ошибка чата":
+                    badge=Lang.T(warning.Error==Health.AudioFailure?"Ошибка аудио":warning.Stage==ChatStage.Failed?"Ошибка чата":
                         warning.Stage==ChatStage.Streaming?"Пауза 90 с":"Нет ответа 90 с");
                     if(warning!=data.Latest(J.Now))hint+="\n"+EventLine(warning,J.Now);
+                    if(warning.Model!="")hint+="\n"+RequestDetails(warning.Model,warning.Effort);
+                    if(warning.Error==Health.AudioFailure)hint+="\n"+Lang.T(AudioAdvice);
                 }else if(data.StillFull(p,J.Now)){
                     badge=Lang.T("Всё ещё 100%");
                     hint+="\n"+Lang.T("Два замера показали 100%. Между ними Codex передал статистику токенов.");
@@ -121,10 +123,14 @@ namespace Orbit {
             long now=J.Now;
             return EventLine(data.Latest(now),now);
         }
+        const string AudioAdvice="В истории чата может быть аудио даже при текстовом запросе. Откройте новый чат с GPT-6.3 Astra и проверьте короткий аудиофайл. Если он работает, перенесите в новый чат текст задачи.";
+        static string RequestDetails(string model,string effort){
+            return Lang.T("В запросе")+"  ·  "+Health.Model(model)+(effort==""?"":"  ·  "+CodexSignals.EffortOf(effort));
+        }
         internal static string ChatAdvice(ChatEvent e,Profile p,long now){
             if(e==null || e.State(now)==ChatStage.None)return Lang.T("После обычного запроса этот блок обновится автоматически.");
             if(e.Stage==ChatStage.Failed){
-                if(e.Error==Health.AudioFailure)return Lang.T("Проверьте поддержку аудио в выбранной модели. Ошибка аудио сама по себе не означает выход из аккаунта.");
+                if(e.Error==Health.AudioFailure)return Lang.T(AudioAdvice);
                 if(e.Error==Health.LimitFailure)return Lang.T("Нажмите «Проверить», чтобы обновить лимиты.");
                 if(e.Error==Health.Challenge || e.Error==Health.Denied)
                     return Lang.T("Нажмите «Проверить» и сверьте аккаунт в Codex. Если отказ повторяется, проверьте доступ к модели.");
@@ -153,6 +159,7 @@ namespace Orbit {
             var main=warning??last;
             string line=main==null?UsageLine(data):EventLine(main,now)+"    "+Stamp(main.At);
             HealthText(body,line,warning!=null?warn:ink).FontWeight=FontWeights.Bold;
+            if(main!=null && main.Model!="")HealthText(body,RequestDetails(main.Model,main.Effort),ink);
             if(warning!=null && last!=warning)
                 HealthText(body,Lang.T("Другой чат")+"  ·  "+EventLine(last,now)+"    "+Stamp(last.At),muted);
             if(data.Available && data.WindowAt>0){
@@ -236,11 +243,14 @@ namespace Orbit {
             foreach(var e in rows){
                 if(e==null)continue;
                 count++;
-                var row=Put(panel,GridOf(118,-1,142));row.Margin=M(0,3,0,3);
+                var row=Put(panel,GridOf(118,-1,138));row.Margin=M(0,3,0,3);
                 Put(row,Text(Stamp(e.At),12,muted));
                 var label=Put(row,Text(Lang.T(e.Kind),12.5,ink,true),1);
                 label.TextWrapping=TextWrapping.Wrap;
-                Put(row,Text(Health.Model(e.Model),12,muted),2).HorizontalAlignment=HorizontalAlignment.Right;
+                var model=Health.Model(e.Model);
+                if(model!="" && e.Effort!="")model+="\n"+CodexSignals.EffortOf(e.Effort);
+                var details=Put(row,Text(model,12,muted),2);
+                details.TextAlignment=TextAlignment.Right;details.ToolTip=model;
             }
             if(count==0)HealthText(panel,Lang.T("Ошибок в журнале нет"),muted);
         }
@@ -252,6 +262,8 @@ namespace Orbit {
             HealthText(status,ProfileDisplay.AuthLabel(p)+"    "+Stamp(p.DiagnosticAt),
                 p.Error==Health.SignIn?bad:p.AuthState=="ok" && Health.Recent(p.DiagnosticAt)?good:ink).FontWeight=FontWeights.Bold;
             HealthText(status,ProfileDisplay.ModelLabel(p)+"    "+Stamp(p.ModelAt),ink);
+            if(p.ModelState=="audio" || p.ModelState=="no-audio")
+                HealthText(status,Lang.T("Каталог показывает заявленные возможности модели. Доступ конкретного чата может отличаться."),muted);
             if(p.Error!=""){
                 if(ProfileDisplay.Status(p)!=ProfileDisplay.AuthLabel(p))HealthText(status,ProfileDisplay.Status(p),warn);
                 HealthText(status,ProfileDisplay.Guidance(p),muted);
@@ -275,6 +287,9 @@ namespace Orbit {
             if(data.Available){
                 Section(panel,Lang.T("Ошибки Codex за 24 часа"));
                 HealthText(panel,Lang.T("Общий журнал для всех профилей. Показаны последние 16 ошибок."),muted);
+                if(data.Errors.Any(e=>e.Kind==Health.AudioFailure) &&
+                    !data.Chats.Any(c=>c.Error==Health.AudioFailure && c.State(J.Now)==ChatStage.Failed))
+                    HealthText(panel,Lang.T(AudioAdvice),muted);
                 HealthEvents(panel,data.Errors);
             }
             return panel;

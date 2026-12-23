@@ -114,6 +114,10 @@ namespace Orbit {
             Flush(shell);
             return Buttons((DependencyObject)shell.Content).Where(x=>AutomationProperties.GetName(x)==name).ToArray();
         }
+        static Button[] FindId(Shell shell,string id){
+            Flush(shell);
+            return Buttons((DependencyObject)shell.Content).Where(x=>AutomationProperties.GetAutomationId(x)==id).ToArray();
+        }
         static void Click(Button b){b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
         static string Order(State s){return String.Join("",ProfileDisplay.Ordered(s).Select(x=>x.Id));}
         static Profile Sample(string id,string name,int a,int b){
@@ -346,6 +350,8 @@ namespace Orbit {
                 Check(ContainsText(shell.TestAvatar(p,false),"BS") && p.Color=="#459BCD" && s.Active==p.Id,
                     "weekly recovery restores the original avatar despite five-hour zero");
                 p.Week=0;p.WeekAt=J.Now+86400;s.Options.AnimateCharacter=false;
+                shell.Draw();
+                Press(shell,"WeeklyExhaustedToggle");
                 foreach(bool angel in new[]{false,true}){
                     s.Character=new CharacterProgress{BranchChosen=true,Angel=angel,HellXP=25,AngelXP=25};
                     shell.Draw();
@@ -810,6 +816,56 @@ namespace Orbit {
                 }
             }
         }
+        static void WeeklyFoldChecks(string dir){
+            var db=new Store(dir,dir,true);
+            var s=db.S;
+            var a=Sample("1","Zero week",90,0);
+            var b=Sample("2","Short only",0,91);
+            var c=Sample("3","Both spent",0,0);
+            var d=Sample("4","Unknown week",-1,-1);
+            s.Profiles.AddRange(new[]{a,b,c,d});s.Active=a.Id;a.Pinned=true;
+            s.Options.AnimateCharacter=false;
+            var shell=new Shell(db);
+            try{
+                foreach(bool ru in new[]{true,false})foreach(bool dense in new[]{false,true}){
+                    Lang.Russian=ru;s.Options.Dense=dense;
+                    s.Character=new CharacterProgress{BranchChosen=true,Angel=!ru,HellXP=2025,AngelXP=2025};
+                    s.Options.ProgressStyle=!dense;
+                    shell.Draw();
+                    var root=LayoutRoot((FrameworkElement)shell.Content);
+                    var fold=AuditButton(shell,"WeeklyExhaustedToggle");
+                    var label=AutomationProperties.GetName(fold);
+                    Check(Buttons(root).Count(x=>AutomationProperties.GetName(x)==Lang.T("Параметры профиля"))==2 &&
+                        ContainsText(root,b.Name) && ContainsText(root,d.Name) && !ContainsText(root,c.Name) &&
+                        label.Contains("2") && label.Contains(Lang.T("Показать")) && fold.ActualWidth>450,
+                        "weekly group includes the current pin and both-zero row, short and unknown stay visible "+ru+"/"+dense);
+                    shell.BeginTestRead();
+                    Click(fold);
+                    Check(!shell.EndTestRead(false),"weekly disclosure does not interrupt a scheduled read");
+                    shell.Draw();
+                    root=LayoutRoot((FrameworkElement)shell.Content);
+                    var selected=Buttons(root).Where(x=>AutomationProperties.GetName(x)==Lang.T("Выбрать")).ToArray();
+                    Check(ContainsText(root,c.Name) && selected.Length==3 && (string)selected.Last().ToolTip=="Ctrl + Alt + 3" &&
+                        AutomationProperties.GetName(AuditButton(shell,"WeeklyExhaustedToggle")).Contains(Lang.T("Скрыть")) &&
+                        s.Active=="1" && a.Pinned && String.Join("",s.Profiles.Select(p=>p.Id))=="1234",
+                        "expanded state survives redraw and leaves pin, shortcuts, active profile and order unchanged "+ru+"/"+dense);
+                    Press(shell,"WeeklyExhaustedToggle");
+                }
+                b.Week=d.Week=0;shell.Draw();
+                var button=AuditButton(shell,"WeeklyExhaustedToggle");
+                Check(AutomationProperties.GetName(button).Contains("4") && !ContainsText((FrameworkElement)shell.Content,c.Name),
+                    "all exhausted still leaves one accessible group");
+                Click(button);
+                Check(ContainsText(LayoutRoot((FrameworkElement)shell.Content),c.Name),"all exhausted rows remain accessible on demand");
+                foreach(var p in s.Profiles)p.Week=90;
+                shell.Draw();
+                Check(!Buttons(LayoutRoot((FrameworkElement)shell.Content)).Any(x=>AutomationProperties.GetAutomationId(x)=="WeeklyExhaustedToggle"),
+                    "no stale disclosure after full recovery");
+                c.Week=0;shell.Draw();
+                Check(AutomationProperties.GetItemStatus(AuditButton(shell,"WeeklyExhaustedToggle"))==Lang.T("Свёрнуто"),
+                    "a new exhausted group starts collapsed after a complete recovery");
+            }finally{shell.Close();Lang.Russian=true;}
+        }
         static void Layout(string dir){
             var db=new Store(dir,dir,true);
             Start.Mock(db);
@@ -820,6 +876,23 @@ namespace Orbit {
                 Check(shell.TestMeter(s.Profiles[0],true),"5-hour bar ends the meter, with countdown above and exact reset in tooltip");
                 Check(shell.TestMeter(s.Profiles[0],false),"weekly bar ends the meter, with countdown above and exact reset in tooltip");
                 Check(Find(shell,"Продолжить").Length==0 && Find(shell,"Убрать из очереди").Length==0 && s.Active=="1","no recovery controls on the dashboard");
+                var exhausted=s.Profiles[2];
+                exhausted.Week=0;exhausted.WeekAt=J.Now+51000;exhausted.Checked=J.Now;
+                shell.Draw();Flush(shell);
+                Check(!ContainsText((DependencyObject)shell.Content,exhausted.Name) && FindId(shell,"WeeklyExhaustedToggle").Length==1 &&
+                    AutomationProperties.GetItemStatus(FindId(shell,"WeeklyExhaustedToggle").Single())==Lang.T("Свёрнуто"),
+                    "weekly-exhausted profiles are collapsed by default");
+                Click(FindId(shell,"WeeklyExhaustedToggle").Single());
+                Flush(shell);
+                Check(ContainsText((DependencyObject)shell.Content,exhausted.Name) &&
+                    AutomationProperties.GetItemStatus(FindId(shell,"WeeklyExhaustedToggle").Single())==Lang.T("Развёрнуто"),
+                    "weekly-exhausted profiles expand on demand");
+                Click(FindId(shell,"WeeklyExhaustedToggle").Single());
+                Flush(shell);
+                Check(!ContainsText((DependencyObject)shell.Content,exhausted.Name),"weekly-exhausted profiles collapse again");
+                exhausted.Week=12;exhausted.Checked=J.Now;shell.Draw();Flush(shell);
+                Check(ContainsText((DependencyObject)shell.Content,exhausted.Name) &&
+                    FindId(shell,"WeeklyExhaustedToggle").Length==0,"a restored weekly balance automatically returns the profile");
                 double three=shell.ActualHeight;
                 Console.WriteLine("Three / overflow: "+three+" / "+shell.Overflow);
                 Check(three>475 && (shell.Overflow<=2 || three>=SystemParameters.WorkArea.Height-26),"fits three demo profiles");
@@ -889,7 +962,7 @@ namespace Orbit {
                 Audit(dir);
                 if(!args.Contains("--audit")){
                     Model();WeeklyOrderChecks();WeeklyAvatarChecks(dir);Persistence(dir);IndicatorChecks();OverlayChecks(dir);WeeklyPanelChecks(dir);
-                    TrayWindowChecks(dir);InitialPathChecks(dir);Layout(dir);BannerTests(dir);
+                    TrayWindowChecks(dir);InitialPathChecks(dir);WeeklyFoldChecks(dir);Layout(dir);BannerTests(dir);
                 }
                 app.Shutdown();
                 Console.WriteLine("Passed "+passed);return 0;

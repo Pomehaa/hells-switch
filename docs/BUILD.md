@@ -4,21 +4,21 @@
 
 ## Verify the Windows download / Проверка файла
 
-Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8). From their folder, run the following in PowerShell.
+Download `HellsSwitch.exe` and `SHA256SUMS.txt` from the [same release](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8.2). From their folder, run the following in PowerShell.
 
-Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8). Откройте PowerShell в папке с обоими файлами и выполните проверку.
+Скачайте `HellsSwitch.exe` и `SHA256SUMS.txt` из [одного релиза](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8.2). Откройте PowerShell в папке с обоими файлами и выполните проверку.
 
 ```powershell
 $entry = (Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim()
 if ($entry -notmatch '^([a-f0-9]{64})\s+HellsSwitch\.exe$') { throw 'Unexpected checksum file' }
 $expected = $Matches[1]
 $actual = (Get-FileHash -LiteralPath .\HellsSwitch.exe -Algorithm SHA256 -ErrorAction Stop).Hash
-if ($actual -ne $expected -or $actual -ne '6483e2822ee2a33f9c3ebd9efdbc6cff16f9d4110acbe49f54c40bf3d7c11abd') { throw 'Checksum mismatch' }
+if ($actual -ne $expected -or $actual -ne 'd322b62988505ea23f4e235b6966f609743ed9a4f76217f47f1cb117ee059fe5') { throw 'Checksum mismatch' }
 $actual
 ```
 
-**HellsSwitch.exe · 1.9.8 · Windows x64**<br>
-`6483e2822ee2a33f9c3ebd9efdbc6cff16f9d4110acbe49f54c40bf3d7c11abd`
+**HellsSwitch.exe · 1.9.8.2 · Windows x64**<br>
+`d322b62988505ea23f4e235b6966f609743ed9a4f76217f47f1cb117ee059fe5`
 
 This checks that the file matches the release. It does not authenticate the publisher. The executable is unsigned. Do not run it if the values differ.
 
@@ -74,6 +74,8 @@ The resource packs are ordinary ZIP files with media and translations. They keep
 
 В архивах лежат изображения, анимации и переводы. На страницах GitHub они скрыты от случайного просмотра. Сборка распаковывает их в `obj/`. Изменения кода вносите в `src/`.
 
-## 1.9.8 performance check
+## 1.9.8.2 checks / Проверки 1.9.8.2
 
-The 1.9.8 release keeps character animation enabled while updating a retained image drawing instead of replacing the measured image on every frame. Background quota checks leave an unchanged settings or appearance page in place and allow tab navigation while the request is pending. Run `test.ps1 -Full after a clean build to cover the animation and quiet-refresh checks.
+Use `test.ps1 -Full` to test switching order, cancellation and recovery with sample profiles and a separate test window. The suite also covers weekly groups, the overlay, audio error reporting, background refreshes and character animation.
+
+Команда `test.ps1 -Full` проверяет порядок переключения, отмену и повторный запуск на вымышленных профилях и отдельном тестовом окне. В набор также входят проверки свёрнутой группы, оверлея, диагностики аудио, фоновых обновлений и анимации персонажа.

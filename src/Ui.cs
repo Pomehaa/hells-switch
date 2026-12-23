@@ -20,7 +20,7 @@ using Path=System.IO.Path;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle(Orbit.Art.Product+" • Codex profiles")]
 [assembly:AssemblyProduct(Orbit.Art.Product)]
-[assembly:AssemblyVersion("1.9.8.1")]
+[assembly:AssemblyVersion("1.9.8.2")]
 namespace Orbit {
     public sealed class ScrollTrack:System.Windows.Controls.Primitives.Track {
         public ScrollTrack(){
@@ -81,7 +81,8 @@ namespace Orbit {
         }
     }
     sealed partial class Shell:Window {
-        static readonly string versionLabel="v"+typeof(Shell).Assembly.GetName().Version.ToString(3);
+        static readonly Version appVersion=typeof(Shell).Assembly.GetName().Version;
+        static readonly string versionLabel="v"+appVersion.ToString(appVersion.Revision>0?4:3);
         Store db;Operations ops;State S{get{return db.S;}} Settings O{get{return S.Options;}}
         public int Page;
         bool busy,exit,other,ready;
@@ -92,6 +93,9 @@ namespace Orbit {
         string status="",conflicts="";
         string switchMessage="";
         bool switchPending;
+        bool showWeeklyExhausted;
+        int weeklyExhaustedCount;
+        Button weeklyToggle;
         void SwitchStage(string step,CancellationToken token){
             Dispatcher.BeginInvoke(new Action(delegate{
                 if(!switchPending || pending==null || pending.Token!=token || token.IsCancellationRequested)return;
@@ -414,7 +418,7 @@ namespace Orbit {
             if(db.Demo){S.Previous=S.Active;S.Active=p.Id;Draw();return;}
             Windows.CheckOther();
             if(!O.Fast && !Ask(Lang.T("Переключиться на «")+p.Name+Lang.T("»?\n\nCodex Desktop будет закрыт и открыт заново. Дождитесь завершения активных задач. Локальная история останется общей.")))return;
-            Work(Lang.T("Проверяю профиль и перезапускаю Codex…"),ct=>ExecuteSwitch(p,ct),false,true);
+            Work(Lang.T(O.Fast?SwitchWait.Closing:"Проверяю профиль перед закрытием Codex…"),ct=>ExecuteSwitch(p,ct),false,true);
         }
         string ExecuteSwitch(Profile p,CancellationToken ct){
 #if FLOW_CHECKS

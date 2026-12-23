@@ -11,6 +11,8 @@ namespace Orbit {
     public sealed class HealthEvent {
         public long At;
         public string Kind="", Model="";
+        // Only populated for transient Codex log rows. Profile history omits it.
+        internal string Effort="";
     }
 
     sealed class ModelCapability {

@@ -55,6 +55,8 @@ namespace Orbit {
                 case "В запросе {0} элементов. Нет данных для сравнения.":return "The request has {0} items. No earlier count is available.";
                 case "Элементов в запросе до запуска {0}, после {1}":return "Request items before startup {0}, after startup {1}";
                 case "Ошибка чата":return "Chat error";
+                case "Ошибка аудио":return "Audio error";
+                case "В запросе":return "Requested";
                 case "Нет ответа 90 с":return "No reply for 90s";
                 case "Пауза 90 с":return "Paused for 90s";
                 case "Всё ещё 100%":return "Still at 100%";
@@ -68,7 +70,7 @@ namespace Orbit {
                 case "Запрос виден. Данных об ответе недостаточно.":return "Request detected. Response details unavailable.";
                 case "За последние 5 минут запросов в журнале нет.":return "No requests logged in the last 5 minutes.";
                 case "После обычного запроса этот блок обновится автоматически.":return "This panel updates automatically after a regular request.";
-                case "Проверьте поддержку аудио в выбранной модели. Ошибка аудио сама по себе не означает выход из аккаунта.":return "Check the selected model’s audio support. An audio error alone does not mean you’re signed out.";
+                case "В истории чата может быть аудио даже при текстовом запросе. Откройте новый чат с GPT-6.3 Astra и проверьте короткий аудиофайл. Если он работает, перенесите в новый чат текст задачи.":return "Earlier messages can include audio even if you only type text. Try a short audio clip in a new chat with GPT-6.3 Astra. If it works, copy your task into the new chat as text.";
                 case "Нажмите «Проверить», чтобы обновить лимиты.":return "Select “Check again” to refresh your limits.";
                 case "Нажмите «Проверить» и сверьте аккаунт в Codex. Если отказ повторяется, проверьте доступ к модели.":return "Select “Check again” and verify the account in Codex. If requests keep failing, check access to the model.";
                 case "Откройте чат и проверьте сообщение об ошибке в Codex.":return "Open the chat in Codex to check the error.";
@@ -156,7 +158,7 @@ namespace Orbit {
                 case "Сначала наибольший остаток по более низкому из известных лимитов.":return "Highest remaining percentage first, using the lower of the two known limits.";
                 case "Сначала ближайший предстоящий сброс любого из двух лимитов.":return "Earliest upcoming reset first, across both usage windows.";
                 case "По алфавиту от А до Я.":return "Alphabetical order from A to Z.";
-                case "Профили с остатком 0% за 7 дней уходят в конец списка и скрываются с панели.":return "Profiles with 0% left for the week move to the bottom of the list and disappear from the overlay.";
+                case "Профили с остатком 0% за 7 дней свёрнуты внизу списка и скрыты с панели.":return "Profiles with 0% left for the week are collapsed at the bottom and hidden from the overlay.";
                 case "Время неизвестно":return "Time unknown";
                 case "Сброс не проверен":return "Reset not verified";
                 case "Сегодня":return "Today";
@@ -322,6 +324,10 @@ namespace Orbit {
                 case "Откройте свитчер, чтобы отменить вход.":return "Open the switcher to cancel sign-in.";
                 case "Профиль сохранён. Проверяю лимиты…":return "Profile saved. Checking limits…";
                 case "Профили":return "Profiles";
+                case "Скрыть":return "Hide";
+                case "Показать":return "Show";
+                case "Развёрнуто":return "Expanded";
+                case "Свёрнуто":return "Collapsed";
                 case "Оформление   ·   Alt + перетаскивание":return "Appearance   ·   Alt + drag";
                 case "  ·  до ":return "  ·  until ";
                 case "  ·  сбросов ":return "  ·  resets ";
@@ -386,7 +392,7 @@ namespace Orbit {
                 case "Сочетание клавиш":return "Shortcut keys";
                 case "Цифры соответствуют ручному порядку. Сортировка и закрепление их не меняют.":return "Numbers follow the manual order. Sorting and pinning won't change them.";
                 case "Переключать без подтверждения":return "Switch without confirmation";
-                case "Включайте только после завершения задач. Codex будет закрываться сразу.":return "Finish your tasks first. Codex will close immediately when you switch.";
+                case "Сначала закрыть Codex, затем проверить профиль. Завершите задачи перед сменой.":return "Close Codex first, then check the profile. Finish active tasks before switching.";
                 case "Разрешить перезапуск Codex без подтверждения? Это может прервать задачу.":return "Restart Codex without confirmation? This can interrupt a running task.";
                 case "Скрывать почту":return "Hide email addresses";
                 case "В списке останутся названия профилей. Задайте их в меню «···».":return "The list will show profile names. Edit them in the “•••” menu.";
@@ -479,8 +485,13 @@ namespace Orbit {
                 case "Обновлено ":return "Updated ";
                 case "Переключиться на «":return "Switch to “";
                 case "»?\n\nCodex Desktop будет закрыт и открыт заново. Дождитесь завершения активных задач. Локальная история останется общей.":return "”?\n\nCodex Desktop will close and reopen. Wait for active tasks to finish. Local history will remain shared.";
-                case "Проверяю профиль и перезапускаю Codex…":return "Checking the profile and restarting Codex…";
+                case "Проверяю профиль перед закрытием Codex…":return "Checking the profile before closing Codex…";
+                case SwitchWait.Verifying:return "Checking the current sign-in, limits and model list…";
+                case "Codex открыт. Вход и лимиты профиля «{0}» подтверждены.":return "Codex is open. Sign-in and limits verified for “{0}”.";
+                case "Профиль выбран. Окно Codex не найдено. Откройте Codex через «Пуск».":return "Profile selected. No Codex window found. Open Codex from Start.";
                 case SwitchWait.Closing:return "Quitting Codex…";
+                case SwitchWait.Checking:return "Codex is closed. Checking the selected profile…";
+                case "Смена прервана. Не удалось снова открыть Codex. Запустите его через «Пуск».":return "Switch interrupted. Could not reopen Codex. Open it from Start.";
                 case SwitchWait.Starting:return "Starting Codex with the selected profile…";
                 case "Ожидаю выхода из Codex. Esc — отменить.":return "Waiting for Codex to exit. Press Esc to cancel.";
                 case SwitchWait.Tray:return "Right-click Codex in the system tray and choose Quit. Switching will continue automatically.";

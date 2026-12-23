@@ -91,7 +91,7 @@ namespace Orbit {
                 if(sortMenu!=null)sortMenu.IsOpen=false;
                 sortMenu=MakeSortMenu(button);sortMenu.IsOpen=true;
             },3,"",28,Lang.T("Сортировка · ")+Lang.T(ProfileDisplay.OrderHints[i])+"\n"+
-                Lang.T("Профили с остатком 0% за 7 дней уходят в конец списка и скрываются с панели."));
+                Lang.T("Профили с остатком 0% за 7 дней свёрнуты внизу списка и скрыты с панели."));
             button.HorizontalAlignment=HorizontalAlignment.Right;
             button.Padding=new Thickness(8,0,2,0);
             AutomationProperties.SetName(button,Lang.T("Сортировка · ")+label);
@@ -115,7 +115,8 @@ namespace Orbit {
             if(!O.AutoHeight){fittedLayout="";return;}
             if(busy || !IsVisible || WindowState!=WindowState.Normal)return;
             bool welcome=Page==0 && NeedsSide;
-            string layout=welcome?"welcome":Page==0?("profiles/"+S.Profiles.Count+"/"+O.Dense+"/"+other):"preferences";
+            string layout=welcome?"welcome":Page==0?("profiles/"+S.Profiles.Count+"/"+O.Dense+"/"+other+
+                "/"+weeklyExhaustedCount+"/"+showWeeklyExhausted):"preferences";
             if(Evolved)layout+="/evolution/"+(themeStage>=9?9:themeStage>=5?5:1);
             if(layout==fittedLayout)return;
             var current=view;

@@ -25,6 +25,9 @@ namespace Orbit {
         }
         void Profiles(Panel body){
             int count=S.Profiles.Count;
+            weeklyToggle=null;
+            weeklyExhaustedCount=0;
+            if(count==0)showWeeklyExhausted=false;
             var banner=ShopLink();
             var commands=PageTitle(body,Lang.T("Профили Codex"),banner);
             var active=S.Find(S.Active);
@@ -55,7 +58,15 @@ namespace Orbit {
             if(!Evolved)ProfileSummary(body,active,ProfileDisplay.Suggest(S));
             ListHead(body,count);
             var positions=S.Profiles.Select((p,i)=>new {p,i}).ToDictionary(x=>x.p,x=>x.i+1);
-            foreach(var p in ProfileDisplay.Ordered(S))ProfileRow(body,p,p==active,positions[p]);
+            var groups=ProfileDisplay.Ordered(S).ToLookup(ProfileDisplay.WeeklyExhausted);
+            weeklyExhaustedCount=groups[true].Count();
+            foreach(var p in groups[false])ProfileRow(body,p,p==active,positions[p]);
+            if(weeklyExhaustedCount==0)showWeeklyExhausted=false;
+            else {
+                weeklyToggle=Put(body,WeeklyExhaustedToggle(weeklyExhaustedCount));
+                if(showWeeklyExhausted)
+                    foreach(var p in groups[true])ProfileRow(body,p,p==active,positions[p]);
+            }
             if(!Evolved && !O.Dense && count>1 && !other)Footnote(body);
         }
         void Empty(Panel body){
@@ -311,7 +322,7 @@ namespace Orbit {
             Toggle(body,Lang.T("Глобальные клавиши"),Lang.T("Цифры 1–9 переключают аккаунт. Клавиша C скрывает или показывает панель."),O.Hotkeys,x=>O.Hotkeys=x,true);
             string[] keys={"Ctrl + Alt","Ctrl + Shift","Alt + Shift"};
             Choice(body,Lang.T("Сочетание клавиш"),Lang.T("Цифры соответствуют ручному порядку. Сортировка и закрепление их не меняют."),keys,Array.IndexOf(keys,O.Keys),x=>O.Keys=keys[x],true);
-            Toggle(body,Lang.T("Переключать без подтверждения"),Lang.T("Включайте только после завершения задач. Codex будет закрываться сразу."),O.Fast,x=>O.Fast=x,
+            Toggle(body,Lang.T("Переключать без подтверждения"),Lang.T("Сначала закрыть Codex, затем проверить профиль. Завершите задачи перед сменой."),O.Fast,x=>O.Fast=x,
                 confirm:Lang.T("Разрешить перезапуск Codex без подтверждения? Это может прервать задачу."));
             Toggle(body,Lang.T("Скрывать почту"),Lang.T("В списке останутся названия профилей. Задайте их в меню «···»."),O.HideMail,x=>O.HideMail=x);
             Toggle(body,Lang.T("Сворачивать в трей при закрытии"),Lang.T("Для полного завершения используйте кнопку «Выйти»."),O.Minimize,x=>O.Minimize=x);

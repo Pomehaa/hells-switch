@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Runtime.InteropServices;
@@ -81,7 +82,7 @@ namespace Orbit {
             }
         }
         sealed class MockDesktop:DesktopSession {
-            public bool Running=true,Tray,BlockCli,RejectFinal,Ready,DelayedLaunch,NoWindow;
+            public bool Running=true,Tray,BlockCli,RejectFinal,Ready,DelayedLaunch,NoWindow,FailLaunch;
             public int Launches,Calls,Ticks,Guards,BeforeLaunch,AfterLaunch;
             public Action OnWait;
             protected override bool Open(){return Running;}
@@ -94,7 +95,7 @@ namespace Orbit {
             protected override void Guard(){
                 if(Running || CliOpen() || (++Guards==3 && RejectFinal))throw new Notice("Guard refused");
             }
-            protected override void Launch(){Launches++;Running=!DelayedLaunch;}
+            protected override void Launch(){Launches++;if(FailLaunch)throw new InvalidOperationException();Running=!DelayedLaunch;}
             protected override void Wait(int ms,CancellationToken cancel){
                 Ticks++;
                 if(Launches==0)BeforeLaunch+=ms;
@@ -134,7 +135,7 @@ namespace Orbit {
                 ops.Switch(b,CancellationToken.None,delegate{},server,instant);
                 Check(reads==0 && db.S.Active==b.Id && instant.Launches==1 && instant.Guards==3,
                     "recent verified login skips the network and keeps all commit guards");
-                Check(instant.BeforeLaunch==600 && instant.AfterLaunch==150,"stable shutdown and two matching window observations");
+                Check(instant.BeforeLaunch==150 && instant.AfterLaunch==150,"stable shutdown and two matching window observations");
                 var delayed=new MockDesktop{Ready=true,DelayedLaunch=true};
                 ops.Switch(a,CancellationToken.None,delegate{},server,delayed);
                 Check(reads==0 && db.S.Active==a.Id && delayed.AfterLaunch==300,"wait for window on manual return");
@@ -184,15 +185,95 @@ namespace Orbit {
                 a.VerifiedForSwitch=b.VerifiedForSwitch=true;
                 db.Save();db.Load();a=db.S.Profiles[0];b=db.S.Profiles[1];
                 int reads=0;
-                Action<Profile,CancellationToken,Operations.ReadScope> check=(p,ct,scope)=>{
-                    reads++;p.Five=80;p.Week=70;p.Checked=J.Now;p.Error="";
-                    Health.Success(p,null);
-                };
                 var desktop=new MockDesktop{Ready=true};
+                Action<Profile,CancellationToken,Operations.ReadScope> check=(p,ct,scope)=>{
+                    if(scope==Operations.ReadScope.BeforeSwitch)
+                        Check(desktop.Running && desktop.Calls==0,"normal mode checks the target before asking Codex to quit");
+                    reads++;p.Five=80;p.Week=70;p.Checked=J.Now;p.Error="";
+                    Health.Success(p,scope==Operations.ReadScope.ActiveOnly?
+                        new ModelCapability{Id="gpt-6.3-astra",State="audio"}:null);
+                };
                 var result=new Operations(db).SwitchForVerified(b,CancellationToken.None,delegate{},check,desktop);
                 Check(reads==2 && db.S.Active==b.Id && b.AuthState=="ok" && b.VerifiedForSwitch &&
-                    result.Contains("подтверждены"),"switch verifies the target before and after restart");
+                    result.Contains(Lang.Russian?"подтверждены":"verified") && b.ModelState=="audio",
+                    "switch verifies the target before and after restart, localizing the result");
                 Check(desktop.Launches==1 && desktop.LastWindowStart>0,"verified switch launches one Codex window");
+                var previous=Lang.Russian;
+                try {
+                    Lang.Russian=!previous;
+                    db.S.Options.Fast=true;
+                    var fast=new MockDesktop{Ready=true};
+                    var steps=new List<string>();
+                    var warning=new Operations(db).SwitchForVerified(a,CancellationToken.None,steps.Add,(p,ct,scope)=>{
+                        if(scope==Operations.ReadScope.BeforeSwitch)
+                            Check(!fast.Running && fast.Calls==1 && fast.Launches==0 && db.S.Active==b.Id && fast.Guards==0,
+                                "fast mode finishes desktop exit before the remote check, with the original profile still selected");
+                        else Check(fast.Running && fast.Launches==1 && db.S.Active==a.Id,
+                            "fast mode still verifies the newly opened desktop");
+                        p.Checked=J.Now;
+                        Health.Success(p,scope==Operations.ReadScope.ActiveOnly?
+                            new ModelCapability{Id="gpt-6.2-astra",State="no-audio"}:null);
+                    },fast);
+                    Check(steps.SequenceEqual(new[]{SwitchWait.Closing,SwitchWait.Checking,SwitchWait.Starting,SwitchWait.Verifying}) &&
+                        fast.Guards==3 && fast.Calls==1,"one orderly exit, check, launch and post-start verification");
+                    Check(warning.StartsWith(Lang.T("Аудиовход не указан")) &&
+                        warning.Contains(Lang.Russian?"подтверждены":"verified") && a.AuthState=="ok" && a.VerifiedForSwitch,
+                        "catalog warning stays distinct from a verified sign-in in the other language");
+                }finally{Lang.Russian=previous;}
+                foreach(bool open in new[]{true,false}){
+                    var failed=new MockDesktop{Running=open,Ready=true};
+                    try{
+                        new Operations(db).SwitchForVerified(b,CancellationToken.None,delegate{},(p,ct,scope)=>{
+                            throw new Notice("fixture check failed");
+                        },failed);
+                        throw new Exception("verification failure ignored");
+                    }catch(Notice e){
+                        Check(e.Message=="fixture check failed" && failed.Launches==(open?1:0) && failed.Running==open &&
+                            failed.Guards==0 && db.S.Active==a.Id && db.S.PendingNew=="" && Login.Parse(db.Live()).Id==a.Id,
+                            "failed fast-mode check preserves original selection and initial window state, open="+open);
+                    }
+                }
+                var unableToReopen=new MockDesktop{Ready=true,FailLaunch=true};
+                try{
+                    new Operations(db).SwitchForVerified(b,CancellationToken.None,delegate{},(p,ct,scope)=>{
+                        throw new Notice("fixture check failed");
+                    },unableToReopen);
+                    throw new Exception("failed restore ignored");
+                }catch(Notice e){
+                    Check(unableToReopen.Launches==1 && db.S.Active==a.Id &&
+                        e.Message.Contains(Lang.Russian?"Пуск":"Start"),"a failed recovery launch includes manual startup guidance");
+                }
+                var canceled=new MockDesktop{Ready=true};
+                using(var stop=new CancellationTokenSource()){
+                    try{
+                        new Operations(db).SwitchForVerified(b,stop.Token,delegate{},(p,ct,scope)=>stop.Cancel(),canceled);
+                        throw new Exception("canceled verification continued");
+                    }catch(OperationCanceledException){
+                        Check(canceled.Running && canceled.Launches==1 && canceled.Guards==0 &&
+                            db.S.Active==a.Id && Login.Parse(db.Live()).Id==a.Id,
+                            "cancel during the fast-mode check reopens the original desktop without a change");
+                    }
+                }
+                var restarted=new MockDesktop{Ready=true};
+                try{
+                    new Operations(db).SwitchForVerified(b,CancellationToken.None,delegate{},(p,ct,scope)=>{
+                        restarted.Running=true;p.Checked=J.Now;Health.Success(p,null);
+                    },restarted);
+                    throw new Exception("external restart ignored");
+                }catch(Notice){
+                    Check(restarted.Running && restarted.Calls==1 && restarted.Launches==0 && db.S.Active==a.Id,
+                        "external relaunch during verification blocks the change without closing the new window");
+                }
+                var blocked=new MockDesktop{Ready=true};
+                b.Error=Health.SignIn;
+                try{
+                    new Operations(db).SwitchForVerified(b,CancellationToken.None,delegate{},(p,ct,scope)=>{
+                        throw new Exception("known local sign-in issue reached the remote check");
+                    },blocked);
+                    throw new Exception("known local issue ignored");
+                }catch(Notice){
+                    Check(blocked.Running && blocked.Calls==0 && db.S.Active==a.Id,"a known sign-in problem does not close Codex");
+                }
             }finally{Operations.Purge(root.TrimEnd(System.IO.Path.DirectorySeparatorChar),run);}
         }
         static void TestExchange(){
@@ -242,17 +323,20 @@ namespace Orbit {
             int tick=0,requests=0,waited=0;
             Action<int> sleep=ms=>{tick++;waited+=ms;};
             SwitchWait.UntilClosed(()=>false,()=>false,ct=>{requests++;return true;},signals.Add,sleep,CancellationToken.None);
-            Check(tick==4 && requests==0 && waited==200,"closed app stays closed through stability check");
+            Check(tick==1 && requests==0 && waited==50,"closed app stays closed through stability check");
             tick=waited=0;
             SwitchWait.UntilClosed(()=>waited<1200,()=>waited<3600,ct=>{requests++;return false;},signals.Add,sleep,CancellationToken.None);
-            Check(signals.Contains(SwitchWait.Tray) && signals.Contains(SwitchWait.Cli) && requests==1 && waited==4200,
+            Check(signals.Contains(SwitchWait.Tray) && signals.Contains(SwitchWait.Cli) && requests==1 && waited==3750,
                 "tray fallback resumes once after desktop and CLI have exited");
-            tick=0;signals.Clear();
+            tick=0;waited=0;signals.Clear();
             SwitchWait.UntilClosed(()=>tick<3||tick==5,()=>false,ct=>true,signals.Add,sleep,CancellationToken.None);
-            Check(tick==18 && !signals.Contains(SwitchWait.Tray),"respawn resets stable exit interval");
-            tick=0;signals.Clear();
+            Check(tick==9 && waited==550 && !signals.Contains(SwitchWait.Tray),"respawn resets stable exit interval");
+            tick=waited=0;signals.Clear();
+            SwitchWait.UntilClosed(()=>tick==1,()=>false,ct=>{throw new Exception("unexpected close request");},signals.Add,sleep,CancellationToken.None);
+            Check(tick==5 && waited==275,"a late app start requires a fresh full exit check");
+            tick=0;waited=0;signals.Clear();
             SwitchWait.UntilClosed(()=>tick<21,()=>false,ct=>true,signals.Add,sleep,CancellationToken.None);
-            Check(tick==33 && signals.Contains(SwitchWait.Tray),"slow close displays tray instructions");
+            Check(tick==24 && waited==2250 && !signals.Contains(SwitchWait.Tray),"slow close finishes before the old tray delay");
             var stop=new CancellationTokenSource();
             try{
                 SwitchWait.UntilClosed(()=>true,()=>false,ct=>false,signals.Add,ms=>stop.Cancel(),stop.Token);

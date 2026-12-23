@@ -1,6 +1,6 @@
 # Hell’S Switch
 
-**[Download 1.9.8 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.8/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8) · [Инструкция на русском](README.ru.md)
+**[Download 1.9.8.2 for Windows x64](https://github.com/Pomehaa/hells-switch/releases/download/v1.9.8.2/HellsSwitch.exe)** · [Release notes and checksum](https://github.com/Pomehaa/hells-switch/releases/tag/v1.9.8.2) · [Инструкция на русском](README.ru.md)
 
 Switch between your own Codex Desktop profiles on Windows. See the remaining five-hour and weekly limits side by side, pin frequent profiles and switch from a compact bar above Codex.
 
@@ -31,7 +31,9 @@ Real profiles require the Windows desktop version of Codex with its signed CLI a
 
 ## Daily use
 
-**Profiles with 0% left for the week** move to the bottom of the list, even when pinned, and disappear from the Codex overlay. The overlay hides when every profile is out of weekly quota. Shortcut numbers stay the same.
+**Settings → Switch without confirmation** changes when Codex closes. With this option on, the switcher closes Codex before checking the selected profile online. If verification fails or you cancel before the profile changes, the switcher tries to reopen the previous profile if Codex was running. With the option off, verification runs before Codex closes. Finish active tasks before switching.
+
+**Profiles with 0% left for the week** appear in a collapsed group at the bottom of the list, including pinned profiles. Select **Show** to expand the group or **Hide** to collapse it again. The overlay skips these profiles and hides when every profile is out of weekly quota. Shortcut numbers stay the same.
 
 When weekly quota runs out, the profile name, zero values and warning turn gray and the avatar becomes monochrome. On dark backgrounds, hovering over the row or using Tab to focus its controls brightens the text. A five-hour limit alone keeps its red warning.
 
@@ -58,6 +60,7 @@ Select an unlocked form to change your look. **Progress theme** follows the sele
 
 ## If something looks wrong
 
+- **Audio error** — open **Settings → Diagnostics → Open log**. The log shows the requested model and reasoning effort when Codex records them. An older chat may still include audio. Try a short recording in a new chat with GPT‑6.3 Astra. A model listing that includes audio does not guarantee that a specific request will succeed.
 - **Saved** or **Sign-in unconfirmed** means the displayed limits may be old. Use **··· → Diagnostics** and check again. A percentage that stays at 100% after a small request is inconclusive.
 - **Sign in again** means the sign-in needs attention. Sign in through Codex, then use **Settings → Current Codex sign-in → Save current** or **Save current** on the Profiles page when shown.
 - **CLI missing** — open or update Codex Desktop, then use **Settings → Local data → Check CLI**. The app expects the signed CLI supplied with Codex.

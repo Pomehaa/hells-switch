@@ -49,7 +49,7 @@ namespace Orbit {
                 insert(-15,"A","history_item_count","history_items=30 input_items=28 covered_items=30");
                 insert(-5,"B","history_item_count","history_items=50 input_items=49 covered_items=50");
                 insert(2,"A","history_item_count","history_items=40 input_items=38 covered_items=40");
-                insert(3,"B","session::turn","Turn error: Audio input is not supported by this model. total_usage_tokens=110 private-data");
+                insert(3,"B","session::turn","model.reasoning_effort=xhigh}:turn Turn error: Audio input is not supported by this model. total_usage_tokens=110 private-data");
                 insert(4,"A","session::turn","Turn error: unexpected status 403 Forbidden total_usage_tokens=120 secret-value");
                 insert(5,"C","session::turn","Turn error: 401 Unauthorized total_usage_tokens=130");
                 insert(6,"B","session::turn","Turn error: Failed to resume thread total_usage_tokens=140");
@@ -154,6 +154,25 @@ namespace Orbit {
             Check(data.Chats.Count==3 && data.Warning(now).Error==Health.Challenge &&
                 data.Chats.Count(e=>e.Stage==ChatStage.Failed)==2,
                 "two other chat errors survive a parallel success, resolved chat warning clears");
+            Check(data.Errors.Single(e=>e.Kind==Health.AudioFailure).Effort=="xhigh" &&
+                !J.Json().Serialize(data.Errors).Contains("xhigh"),"effort is available for diagnostics only and stays out of stored history");
+            var oldAudio=Scenario(root,add=>{
+                add(-13,"old",turn,"model.reasoning_effort=xhigh}:turn Turn error: Audio input is not supported by this model. private-data");
+                add(-9,"new",turn,"reasoning_effort=medium total_usage_tokens=65");
+            });
+            Check(oldAudio.Latest(J.Now).Effort=="medium" && oldAudio.Warning(J.Now).Effort=="xhigh" &&
+                oldAudio.Warning(J.Now).Model=="gpt-6.3-astra" && oldAudio.Warning(J.Now).Error==Health.AudioFailure,
+                "audio rejection keeps its own request metadata across an unrelated successful chat");
+            var recovery=Scenario(root,add=>{
+                add(-13,"old",turn,"reasoning_effort=xhigh Turn error: Audio input is not supported by this model.");
+                add(-7,"old",turn,"reasoning_effort=xhigh total_usage_tokens=131");
+            });
+            Check(recovery.Warning(J.Now)==null && recovery.Latest(J.Now).Stage==ChatStage.Reported &&
+                recovery.Latest(J.Now).Effort=="xhigh","same-chat response retires an audio alarm without claiming audio worked");
+            var injected=Scenario(root,add=>add(-2,"A",turn,"other_reasoning_effort=high Turn error: unknown reasoning_effort=low model=gpt-1"));
+            Check(injected.Warning(J.Now).Effort=="" && CodexSignals.EffortOf("high-secret")=="" &&
+                CodexSignals.EffortOf("custom")=="" && CodexSignals.EffortOf("persistent} ok")=="persistent",
+                "only well-formed reasoning metadata before an error can reach the interface");
             var equal=Scenario(root,add=>{
                 add(-15,"A",turn,"total_usage_tokens=123");
                 add(-10,"A",turn,"total_usage_tokens=123");
@@ -324,6 +343,12 @@ namespace Orbit {
             Health.Failed(p,Health.Denied,false);
             var window=new Shell(store);
             window.Draw();
+            var audio=new CodexSignals{Available=true,WindowAt=J.Now-40};
+            audio.Chats.Add(new ChatEvent{Stage=ChatStage.Failed,At=J.Now-5,Error=Health.AudioFailure,Model="gpt-6.3-astra",Effort="xhigh"});
+            Check(window.TestBadge(audio)=="Ошибка аудио" && window.TestPanel(p,audio).Contains("gpt-6.3-astra  ·  xhigh") &&
+                window.TestOverlayHint().Contains("новый чат") && window.TestPanel(p,audio).Contains("текстовом"),
+                "audio error badge, requested model, effort and safe next step are visible");
+            Snapshot(dir,"audio",window,p,audio);
             Check(window.TestBadge(data)=="Ошибка чата" && window.TestPanel(p,data).Contains("Другой чат"),
                 "footer and diagnostics show parallel chat failure");
             Check(window.TestOverlayHint().Contains("401") && !window.TestOverlayHint().Contains("private"),
@@ -357,13 +382,15 @@ namespace Orbit {
             Check(height>250 && height<1250,"render diagnostics with anonymous fixture");
             foreach(var ru in new[]{true,false}){
                 Lang.Russian=ru;
-                foreach(var condition in new[]{data,flat,delayed,quiet}){
+                foreach(var condition in new[]{data,flat,delayed,quiet,audio}){
                     window.Draw();
                     Check(window.TestBadge(condition)!="" && window.BadgeFits(830) && window.BadgeFits(1060),
                         "chat badge fits compact and regular windows "+(ru?"RU":"EN"));
                 }
             }
             Lang.Russian=false;
+            Check(window.TestBadge(audio)=="Audio error" && !Regex.IsMatch(window.TestPanel(p,audio),"[А-Яа-яЁё]"),
+                "audio diagnostics are localized in English");
             var panel=window.HealthBody(p,data);
             Check(window.TestBadge(flat)=="Still at 100%" && !Regex.IsMatch(window.TestPanel(p,flat),"[А-Яа-яЁё]"),
                 "English flat limit flow contains only localized labels");
@@ -403,6 +430,9 @@ namespace Orbit {
                     Console.WriteLine("Live read-only. Window {0}, log {1}, historical errors {2}, live state {3}, warning {4}",
                         appStart>0,actual.Available,actual.Errors.Count,last==null?ChatStage.None:last.Stage,actual.Warning(J.Now)!=null);
                     Check(actual.Available,"real local SQLite schema supported, read only");
+                    var audioRows=actual.Errors.Where(e=>e.Kind==Health.AudioFailure).ToArray();
+                    Console.WriteLine("Audio errors {0}, named requests {1}, known reasoning levels {2}",audioRows.Length,
+                        audioRows.Count(e=>e.Model!=""),audioRows.Count(e=>e.Effort!=""));
                     int replayed=CodexSignals.Replay(Windows.Home(),actual);
                     Console.WriteLine("Historical errors visible on replay after 10s: {0}/{1}",replayed,actual.Errors.Count);
                     var elapsed=Stopwatch.StartNew();

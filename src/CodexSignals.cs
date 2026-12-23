@@ -14,7 +14,7 @@ namespace Orbit {
         internal const int RecentSeconds=300, WaitSeconds=90;
         internal long At;
         internal ChatStage Stage;
-        internal string Error="";
+        internal string Error="",Model="",Effort="";
         internal ChatStage State(long now){
             if(At<=0 || At>now || now-At>RecentSeconds)return ChatStage.None;
             if(Stage==ChatStage.Waiting && now-At>=WaitSeconds)return ChatStage.Delayed;
@@ -59,8 +59,20 @@ namespace Orbit {
             }
         }
         // The only strings projected to .NET are bounded model names and fixed codes.
-        const string Slug=@"CASE WHEN instr(feedback_log_body,' model=gpt-')>0 THEN
+        const string Slug=@"CASE WHEN instr(feedback_log_body,' model=gpt-')>0
+            AND (instr(feedback_log_body,'Turn error:')=0 OR
+                 instr(feedback_log_body,' model=gpt-')<instr(feedback_log_body,'Turn error:')) THEN
             substr(feedback_log_body,instr(feedback_log_body,' model=gpt-')+7,46) ELSE '' END";
+        // Desktop spans may qualify this key (e.g. model.reasoning_effort).
+        const string Effort=@"CASE WHEN instr(feedback_log_body,'reasoning_effort=')>0
+            AND (instr(feedback_log_body,'reasoning_effort=')=1 OR
+                 substr(feedback_log_body,instr(feedback_log_body,'reasoning_effort=')-1,1) IN (' ','.','{'))
+            AND (instr(feedback_log_body,'Turn error:')=0 OR
+                 instr(feedback_log_body,'reasoning_effort=')<instr(feedback_log_body,'Turn error:')) THEN
+            substr(feedback_log_body,instr(feedback_log_body,'reasoning_effort=')+17,11) ELSE '' END";
+        internal static string EffortOf(string value){
+            return Regex.Match(value??"",@"\A(?:none|minimal|low|medium|high|xhigh|max|persistent)(?=[\s},:]|$)").Value;
+        }
         internal static string SlugOf(string value){
             return Health.Model(Regex.Match(value??"",@"\Agpt-[0-9][a-z0-9.\-]{0,40}(?=[\s},:]|$)").Value);
         }
@@ -83,6 +95,8 @@ namespace Orbit {
         static void ReadActivity(IntPtr db,CodexSignals result,string from,string until){
             Query(db,@"WITH events AS (
                 SELECT ts,ts_nanos,thread_id,process_uuid,
+                  CASE WHEN target='codex_core::session::turn' THEN "+Slug+@" ELSE '' END AS model,
+                  CASE WHEN target='codex_core::session::turn' THEN "+Effort+@" ELSE '' END AS effort,
                   CASE
                     WHEN target='codex_core::session::turn' THEN
                       CASE WHEN instr(feedback_log_body,'Turn error:')>0 THEN 'failed'
@@ -101,15 +115,15 @@ namespace Orbit {
                           (instr(feedback_log_body,'op=TurnInput')>0 OR instr(feedback_log_body,'op=Shutdown')>0
                            OR instr(feedback_log_body,'op=Interrupt')>0)))
               ), ranked AS (
-                SELECT ts,ts_nanos,step,msg,ROW_NUMBER() OVER (
+                SELECT ts,ts_nanos,step,msg,model,effort,ROW_NUMBER() OVER (
                   PARTITION BY process_uuid,thread_id ORDER BY ts DESC,ts_nanos DESC,
                   CASE step WHEN 'failed' THEN 0 WHEN 'stop' THEN 1 WHEN 'wait' THEN 2 ELSE 3 END
                 ) AS latest FROM events
               )
-              SELECT ts,step,CASE WHEN step='failed' THEN "+ErrorCode+@" ELSE '' END
+              SELECT ts,step,CASE WHEN step='failed' THEN "+ErrorCode+@" ELSE '' END,model,effort
               FROM ranked WHERE latest=1 AND step<>'stop'
               ORDER BY ts DESC,ts_nanos DESC LIMIT 64",s=>{
-                var e=new ChatEvent{At=sqlite3_column_int64(s,0)};
+                var e=new ChatEvent{At=sqlite3_column_int64(s,0),Model=SlugOf(Column(s,3)),Effort=EffortOf(Column(s,4))};
                 switch(Column(s,1)){
                     case "failed":e.Stage=ChatStage.Failed;e.Error=Category(Column(s,2));break;
                     case "reported":e.Stage=ChatStage.Reported;break;
@@ -154,13 +168,14 @@ namespace Orbit {
                         result.Before=(int)sqlite3_column_int64(s,3);
                     });
                 }
-                if(full)Query(db,@"SELECT ts,model,"+ErrorCode+@"
-                    FROM (SELECT ts,ts_nanos,"+Slug+@" AS model,
+                if(full)Query(db,@"SELECT ts,model,"+ErrorCode+@",effort
+                    FROM (SELECT ts,ts_nanos,"+Slug+@" AS model,"+Effort+@" AS effort,
                          substr(feedback_log_body,instr(feedback_log_body,'Turn error:'),512) AS msg
                          FROM logs WHERE ts BETWEEN "+cutoff+" AND "+until+@"
                          AND target='codex_core::session::turn' AND instr(feedback_log_body,'Turn error:')>0)
                     ORDER BY ts DESC,ts_nanos DESC LIMIT 16",s=>{
-                    result.Errors.Add(new HealthEvent{At=sqlite3_column_int64(s,0),Model=SlugOf(Column(s,1)),Kind=Category(Column(s,2))});
+                    result.Errors.Add(new HealthEvent{At=sqlite3_column_int64(s,0),Model=SlugOf(Column(s,1)),
+                        Kind=Category(Column(s,2)),Effort=EffortOf(Column(s,3))});
                 });
                 if(start>0 && boundary<now)ReadActivity(db,result,recent,until);
                 // A poll can be 15 minutes apart. Find a completed step strictly

@@ -109,12 +109,20 @@ namespace Orbit {
         protected virtual void Launch(){Windows.Launch();}
         protected virtual void Wait(int ms,CancellationToken cancel){cancel.WaitHandle.WaitOne(ms);}
         internal bool SameWindow(long start){return start>0 && WindowStart()==start;}
-        internal string Finish(Store db,string original,Profile next,CancellationToken cancel,Action<string> progress){
+        internal string Finish(Store db,string original,Profile next,CancellationToken cancel,Action<string> progress,
+            Action verifyAfterExit=null){
             bool wasOpen=Open(),closed=false;
             try{
                 SwitchWait.UntilClosed(Open,CliOpen,RequestQuit,progress,ms=>Wait(ms,cancel),cancel);
                 closed=true;
                 cancel.ThrowIfCancellationRequested();
+                // Fast mode moves only the network wait. A failure here still
+                // follows the existing recovery path for the original desktop.
+                if(verifyAfterExit!=null){
+                    progress(SwitchWait.Checking);
+                    verifyAfterExit();
+                    cancel.ThrowIfCancellationRequested();
+                }
                 Guard();
                 if(db.Sync(false)!=original)throw new Notice(Lang.T("Вход изменился во время проверки. Смена отменена."));
                 cancel.ThrowIfCancellationRequested();
@@ -124,7 +132,8 @@ namespace Orbit {
                     Health.Record(next,Health.NotClosed);
                     try{db.Save();}catch{}
                 }
-                if(wasOpen)try{if(!Open())Launch();}catch{}
+                if(wasOpen)try{if(!Open())Launch();}
+                catch{throw new Notice(Lang.T("Смена прервана. Не удалось снова открыть Codex. Запустите его через «Пуск»."));}
                 throw;
             }
             try{
@@ -153,30 +162,32 @@ namespace Orbit {
         internal const string Tray="В трее нажмите правой кнопкой на Codex и выберите «Выйти». Смена продолжится автоматически.";
         internal const string Cli="Ожидаю завершения Codex CLI. Закройте отдельные сессии CLI после окончания работы.";
         internal const string Closing="Завершаю работу Codex…";
+        internal const string Checking="Codex закрыт. Проверяю выбранный профиль…";
         internal const string Starting="Запускаю Codex с выбранным профилем…";
-        internal const string Verifying="Проверяю текущий вход после запуска Codex…";
+        internal const string Verifying="Проверяю вход, лимиты и каталог моделей…";
         internal static void UntilClosed(Func<bool> open,Func<bool> cli,Func<CancellationToken,bool> request,
             Action<string> progress,Action<int> wait,CancellationToken cancel){
             cancel.ThrowIfCancellationRequested();
             bool wasOpen=open();
             if(wasOpen)progress(Closing);
             bool accepted=wasOpen && request(cancel);
-            int stable=0,required=wasOpen?13:5;
+            int stable=0,required=wasOpen?4:2;
             string prompt="";
             var timeout=Stopwatch.StartNew();
             for(int elapsed=0;elapsed<90000 && timeout.ElapsedMilliseconds<90000;){
                 cancel.ThrowIfCancellationRequested();
                 bool running=open(), command=!running && cli();
                 if(!running && !command){
-                    // Give a closing app or CLI 600 ms to respawn before committing.
+                    // Confirm exit in consecutive samples. A respawn resets the count.
                     if(++stable>=required)return;
                 }else {
-                    stable=0;required=13;
+                    // A client that started after the first probe also needs a full exit check.
+                    stable=0;required=4;
                     string hint=running?Tray:Cli;
                     int delay=(running?accepted:wasOpen)?3000:0;
                     if(elapsed>=delay && hint!=prompt){progress(hint);prompt=hint;}
                 }
-                int interval=stable>0?50:elapsed<1000?100:200;
+                int interval=stable>0?50:elapsed<1000?75:150;
                 wait(interval);
                 elapsed+=interval;
             }

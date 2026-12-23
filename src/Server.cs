@@ -297,7 +297,10 @@ namespace Orbit {
             }
         }
         public string Switch(Profile p,CancellationToken cancel,Action<string> progress){
-            return SwitchForVerified(p,cancel,progress,(target,token,scope)=>ReadProfile(target,token,false,false,scope),new DesktopSession());
+            // Ask for capabilities only on the active desktop's post-start check.
+            // Catalog metadata is advisory and does not prove that a chat can use audio.
+            return SwitchForVerified(p,cancel,progress,(target,token,scope)=>
+                ReadProfile(target,token,false,scope==ReadScope.ActiveOnly,scope),new DesktopSession());
         }
         internal const int VerificationSeconds=600;
         internal string Switch(Profile p,CancellationToken cancel,Action<string> progress,
@@ -327,12 +330,20 @@ namespace Orbit {
             }
             if(db.S.Find(p.Id)!=p)throw new Notice(Lang.T("Профиль больше не доступен."));
             if(Login.Parse(p.Bytes()).Id!=p.Id)throw new Notice(Lang.T("Неверный профиль."));
-            // A cached result cannot prove that the account is still authorized.
-            CheckForSwitch(p,cancel,ReadScope.BeforeSwitch,refresh);
-            cancel.ThrowIfCancellationRequested();
-            if(db.Sync(false)!=id)throw Health.Problem(Health.LoginChanged);
-            Windows.CheckOther();db.Space();
-            string started=desktop.Finish(db,id,p,cancel,progress);
+            // Reject known local problems before asking the desktop to quit.
+            if(UsageUpdates.NeedsSignIn(p))throw Health.Problem(p.Error);
+            db.Space();
+            // Both paths require a fresh remote check before any change, and
+            // recheck the original desktop state once the network wait ends.
+            Action verify=delegate{
+                CheckForSwitch(p,cancel,ReadScope.BeforeSwitch,refresh);
+                cancel.ThrowIfCancellationRequested();
+                if(db.Sync(false)!=id)throw Health.Problem(Health.LoginChanged);
+                Windows.CheckOther();db.Space();
+            };
+            bool closeFirst=db.S.Options.Fast;
+            if(!closeFirst)verify();
+            string started=desktop.Finish(db,id,p,cancel,progress,closeFirst?verify:null);
             if(desktop.LastWindowStart==0)throw new Notice(Lang.T("Профиль выбран. Окно Codex не найдено. Откройте Codex через «Пуск»."));
             // The local change has committed. Do not retry the switch or silently roll back.
             // Only the active account can confirm it, never a saved copy of the target.
@@ -343,7 +354,9 @@ namespace Orbit {
                 bool changed;
                 if(db.Sync(false,out changed)!=p.Id || changed)throw Health.Problem(Health.LoginChanged);
                 if(!desktop.SameWindow(desktop.LastWindowStart))throw Health.Problem(Health.NoWindow);
-                return String.Format(Lang.T("Codex открыт. Вход и лимиты профиля «{0}» подтверждены."),p.Name);
+                var confirmed=String.Format(Lang.T("Codex открыт. Вход и лимиты профиля «{0}» подтверждены."),p.Name);
+                var issue=ProfileDisplay.DiagnosticProblem(p);
+                return issue==""?confirmed:issue+"  ·  "+confirmed;
             }catch(Exception e){
                 string kind=e is OperationCanceledException?Health.Unverified:ProfileDisplay.RefreshError(e);
                 if(kind==Health.NoWindow || kind==Health.LoginChanged || p.Error=="" || p.Error==Health.Unverified)
